@@ -65,6 +65,14 @@ Gravité : 🔴 bloquant (bug ou contradiction) · 🟠 important (manque foncti
 | 36 | Indicateurs de réussite (§1.3 bis) non mesurés. | Exposés dans la supervision admin (ADM-03). |
 | 37 | Pas de stratégie de **i18n** concrète (ACC-03). | Textes externalisés (`frontend/src/i18n/fr.json`), wolof prêt à ajouter. |
 
+## 4 bis. Compléments identifiés pendant le développement
+
+| # | Constat | Décision |
+|---|---|---|
+| 38 | PRE-03 : modifier une prescription supprimerait des lignes déjà référencées par des prises. | `ligne_prescription.active` : une ligne retirée est désactivée, ses prises futures supprimées, l'historique conservé. |
+| 39 | RG-16 parle du « consentement IA » alors que les consentements sont par professionnel. | Deux niveaux : `patient.consentement_ia` (le patient accepte que le modèle traite ses données) **et** portée `IA` par professionnel (visibilité du score). |
+| 40 | Rappels planifiés (GLY-06, TRT-05, RDV, BIL-03, HBA-04) : risque de doublons si la tâche tourne deux fois. | Clé d'idempotence `notification.cle` unique. |
+
 ## 5. Points à faire valider avant production
 
 - **[MÉDICAL]** tous les seuils de `regle_alerte` (RG-20), l'objectif HbA1c par défaut (7 %), la règle 140/90 × 3.

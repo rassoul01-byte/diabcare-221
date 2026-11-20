@@ -60,7 +60,8 @@ def fin_silence(moment: datetime, prefs: dict) -> datetime:
 
 # ---------------------------------------------------------------- création
 def notify(conn: Connection, user_id, type_: str, titre: str, contenu: str = "", *, gravite: str | None = None,
-           alerte_id=None, lien: str | None = None, quand: datetime | None = None, sms: bool | None = None) -> None:
+           alerte_id=None, lien: str | None = None, quand: datetime | None = None, sms: bool | None = None,
+           cle: str | None = None) -> None:
     """Crée les notifications selon les préférences.
     - IN_APP : toujours créée (c'est l'historique consultable, NOT-06).
     - SMS : alertes ELEVEE/CRITIQUE (NOT-04) ou rappels si l'utilisateur l'accepte.
@@ -80,10 +81,10 @@ def notify(conn: Connection, user_id, type_: str, titre: str, contenu: str = "",
     if gravite in ("ELEVEE", "CRITIQUE") and u["email"] and (prefs["canal_email"] or critique):
         rows.append(("EMAIL", envoi))
     for canal, quand_ in rows:
-        run(conn, """INSERT INTO notification (id_utilisateur, id_alerte, canal, type, titre, contenu, lien, programmee_le, envoyee_le)
-                     VALUES (:u, :a, :c, :t, :ti, :co, :l, :p, :e)""",
+        run(conn, """INSERT INTO notification (id_utilisateur, id_alerte, canal, type, titre, contenu, lien, programmee_le, envoyee_le, cle)
+                     VALUES (:u, :a, :c, :t, :ti, :co, :l, :p, :e, :k) ON CONFLICT DO NOTHING""",
             u=user_id, a=alerte_id, c=canal, t=type_, ti=titre[:200], co=contenu, l=lien, p=quand_,
-            e=quand_ if canal == "IN_APP" and quand_ <= now() else None)
+            e=quand_ if canal == "IN_APP" and quand_ <= now() else None, k=cle)
 
 
 def dispatch_pending(conn: Connection, limit: int = 200) -> int:
