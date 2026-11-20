@@ -142,3 +142,15 @@ def test_audit_connexion(client):
 def test_entetes_securite(client):
     r = client.get("/api/health")
     assert r.headers["x-content-type-options"] == "nosniff" and r.headers["cache-control"] == "no-store"
+
+
+def test_refresh_par_cookie_httponly(client):
+    email, r = register(client)
+    activate(client, email, r["dev_otp"])
+    client.cookies.clear()
+    lr = client.post("/api/v1/auth/login", json={"identifiant": email, "mot_de_passe": PWD})
+    sc = lr.headers["set-cookie"]
+    assert "dc_refresh=" in sc and "HttpOnly" in sc and "SameSite=strict" in sc.replace("Strict", "strict")
+    rr = client.post("/api/v1/auth/refresh")  # sans corps : le cookie est utilisé
+    assert rr.status_code == 200 and "access_token" in rr.json()
+    client.cookies.clear()

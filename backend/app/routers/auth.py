@@ -5,7 +5,7 @@ import re
 from datetime import timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.core.audit import audit, safe_ip
@@ -80,7 +80,23 @@ class LoginIn(BaseModel):
 
 
 class RefreshIn(BaseModel):
-    refresh_token: str
+    refresh_token: str | None = None  # facultatif pour le web : lu dans le cookie httpOnly
+
+
+COOKIE = "dc_refresh"
+
+
+def _set_cookie(response: Response, token: str) -> None:
+    """Le client web ne manipule jamais le refresh token : cookie httpOnly, SameSite=Strict, limité aux routes d'auth."""
+    response.set_cookie(COOKIE, token, max_age=settings.refresh_token_days * 86400, httponly=True,
+                        secure=settings.env == "prod", samesite="strict", path="/api/v1/auth")
+
+
+def _token_from(body: RefreshIn | None, request: Request) -> str:
+    tok = (body.refresh_token if body else None) or request.cookies.get(COOKIE)
+    if not tok:
+        raise AppError(401, "UNAUTHENTICATED", "Session absente")
+    return tok
 
 
 class ForgotIn(BaseModel):
@@ -136,8 +152,10 @@ def _check_otp(db, user: dict, finalite: str, code: str) -> None:
     run(db, "UPDATE code_otp SET utilise_le=now() WHERE id_otp=:i", i=otp["id_otp"])
 
 
-def _issue_tokens(db, user: dict, request: Request) -> dict:
+def _issue_tokens(db, user: dict, request: Request, response: Response | None = None) -> dict:
     refresh = new_refresh_token()
+    if response is not None:
+        _set_cookie(response, refresh)
     run(db, """INSERT INTO session_refresh (id_utilisateur, jeton_hash, expire_le, agent, adresse_ip)
                VALUES (:u, :h, :e, :a, CAST(:ip AS INET))""",
         u=user["id_utilisateur"], h=sha256(refresh), e=now() + timedelta(days=settings.refresh_token_days),
@@ -172,7 +190,7 @@ def register(body: RegisterIn, db: DB, request: Request):
 
 
 @router.post("/verify-otp", summary="AUT-02 Vérification du code")
-def verify_otp(body: OtpIn, db: DB, request: Request):
+def verify_otp(body: OtpIn, db: DB, request: Request, response: Response):
     user = _find_user(db, body.identifiant)
     if not user or user["statut"] != "EN_ATTENTE":
         raise AppError(400, "OTP_INVALID", "Code invalide")
@@ -180,7 +198,7 @@ def verify_otp(body: OtpIn, db: DB, request: Request):
     run(db, "UPDATE utilisateur SET statut='ACTIF', telephone_verifie = (telephone IS NOT NULL) WHERE id_utilisateur=:u", u=user["id_utilisateur"])
     audit(db, "ACTIVATION_COMPTE", user_id=user["id_utilisateur"], entite="utilisateur", id_entite=user["id_utilisateur"], ip=client_ip(request))
     user["statut"] = "ACTIF"
-    return _issue_tokens(db, user, request)
+    return _issue_tokens(db, user, request, response)
 
 
 @router.post("/resend-otp", summary="Renvoyer un code d'activation")
@@ -195,7 +213,7 @@ def resend_otp(body: ForgotIn, db: DB):
 
 
 @router.post("/login", summary="AUT-03 Connexion")
-def login(body: LoginIn, db: DB, request: Request):
+def login(body: LoginIn, db: DB, request: Request, response: Response):
     ip = client_ip(request)
     user = _find_user(db, body.identifiant)
     if not user:
@@ -221,13 +239,13 @@ def login(body: LoginIn, db: DB, request: Request):
         raise AppError(403, "SUSPENDED", "Compte suspendu : contactez l'administrateur")
     run(db, "UPDATE utilisateur SET tentatives_echec=0, verrouille_jusqua=NULL, derniere_connexion=now() WHERE id_utilisateur=:u", u=user["id_utilisateur"])
     audit(db, "CONNEXION", user_id=user["id_utilisateur"], entite="utilisateur", id_entite=user["id_utilisateur"], ip=ip)
-    return _issue_tokens(db, user, request)
+    return _issue_tokens(db, user, request, response)
 
 
 @router.post("/refresh", summary="Renouvellement (rotation du jeton)")
-def refresh(body: RefreshIn, db: DB, request: Request):
+def refresh(request: Request, response: Response, db: DB, body: RefreshIn | None = None):
     s = one(db, """SELECT s.*, u.role, u.statut FROM session_refresh s JOIN utilisateur u USING (id_utilisateur)
-                   WHERE s.jeton_hash=:h FOR UPDATE OF s""", h=sha256(body.refresh_token))
+                   WHERE s.jeton_hash=:h FOR UPDATE OF s""", h=sha256(_token_from(body, request)))
     if not s:
         raise AppError(401, "UNAUTHENTICATED", "Session invalide")
     if s["revoque_le"] is not None:
@@ -239,13 +257,16 @@ def refresh(body: RefreshIn, db: DB, request: Request):
     if s["expire_le"] < now() or s["statut"] != "ACTIF":
         raise AppError(401, "UNAUTHENTICATED", "Session expirée")
     run(db, "UPDATE session_refresh SET revoque_le=now() WHERE id_session=:i", i=s["id_session"])
-    return _issue_tokens(db, {"id_utilisateur": s["id_utilisateur"], "role": s["role"]}, request)
+    return _issue_tokens(db, {"id_utilisateur": s["id_utilisateur"], "role": s["role"]}, request, response)
 
 
 @router.post("/logout", summary="AUT-04 Déconnexion")
-def logout(body: RefreshIn, db: DB, user: User):
-    run(db, "UPDATE session_refresh SET revoque_le=now() WHERE jeton_hash=:h AND id_utilisateur=:u AND revoque_le IS NULL",
-        h=sha256(body.refresh_token), u=user.id)
+def logout(request: Request, response: Response, db: DB, user: User, body: RefreshIn | None = None):
+    tok = (body.refresh_token if body else None) or request.cookies.get(COOKIE)
+    if tok:
+        run(db, "UPDATE session_refresh SET revoque_le=now() WHERE jeton_hash=:h AND id_utilisateur=:u AND revoque_le IS NULL",
+            h=sha256(tok), u=user.id)
+    response.delete_cookie(COOKIE, path="/api/v1/auth")
     audit(db, "DECONNEXION", user_id=user.id, ip=user.ip)
     return {"message": "Déconnecté"}
 
