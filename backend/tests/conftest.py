@@ -18,3 +18,12 @@ def db_url() -> str:
     url = os.environ["DIABCARE_DATABASE_URL"]
     migrate(url, reset=True)
     return url
+
+
+@pytest.fixture(scope="session")
+def client(db_url):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    with TestClient(app) as c:
+        yield c
