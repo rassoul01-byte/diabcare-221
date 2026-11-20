@@ -1,0 +1,14 @@
+node_modules/
+.next/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.env.local
+.pgdata/
+.pytest_cache/
+coverage/
+*.log
+frontend/out/
+backend/ml/artifacts/*.joblib
