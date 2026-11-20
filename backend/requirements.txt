@@ -1,0 +1,10 @@
+fastapi[standard]==0.115.*
+sqlalchemy==2.0.*
+psycopg[binary]==3.2.*
+pydantic-settings==2.*
+argon2-cffi>=23
+pyjwt>=2.8
+apscheduler==3.*
+scikit-learn>=1.5
+numpy>=1.26
+reportlab>=4
