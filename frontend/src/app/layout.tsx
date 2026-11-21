@@ -1,10 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
+// Polices embarquées dans le projet : la construction ne dépend pas d'un accès à Google Fonts
+import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource-variable/bricolage-grotesque";
 import { Providers } from "@/components/providers";
 import "./globals.css";
-
-const sans = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
-const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display", display: "swap", weight: ["500", "700", "800"] });
 
 export const metadata: Metadata = {
   title: { default: "DiabCare 221 — Suivi du diabète", template: "%s · DiabCare 221" },
@@ -18,7 +17,7 @@ export const viewport: Viewport = { themeColor: "#04785f", width: "device-width"
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`${sans.variable} ${display.variable}`}>
+    <html lang="fr">
       <body>
         <Providers>{children}</Providers>
       </body>

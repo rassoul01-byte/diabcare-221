@@ -8,6 +8,7 @@ rendez-vous, consentements, IA explicable — utilisable hors-ligne et par SMS.
 
 ## Sommaire
 - [Revue du cahier des charges](docs/REVUE_CAHIER_DES_CHARGES.md) — 40 corrections intégrées
+- [Déploiement en production](docs/DEPLOIEMENT.md) — serveur VPS, HTTPS automatique, e-mails Brevo, sauvegardes
 - [Architecture](#architecture) · [Démarrage](#démarrage) · [Tests](#tests) · [Couverture fonctionnelle](#couverture-fonctionnelle) · [Sécurité](#sécurité)
 
 ## Architecture

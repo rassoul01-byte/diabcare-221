@@ -7,6 +7,8 @@ RUN pip install -r requirements.txt
 COPY app ./app
 COPY db ./db
 COPY scripts ./scripts
+# dossier des justificatifs (monté en volume en production) appartenant à l utilisateur non-root
+RUN mkdir -p /app/uploads && chown diabcare:diabcare /app/uploads
 USER diabcare
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/health')"

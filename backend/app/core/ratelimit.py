@@ -18,7 +18,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self.hits: dict[str, deque] = defaultdict(deque)
 
     async def dispatch(self, request: Request, call_next):
-        ip = request.client.host if request.client else "?"
+        # IP réelle transmise par le proxy (Caddy -> Next -> API ; l API n est pas exposée directement)
+        fwd = request.headers.get("x-forwarded-for")
+        ip = fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "?")
         is_auth = request.url.path.startswith("/api/v1/auth/")
         limit = settings.auth_rate_limit_per_minute if is_auth else settings.rate_limit_per_minute
         key = f"{ip}:{'auth' if is_auth else 'api'}"

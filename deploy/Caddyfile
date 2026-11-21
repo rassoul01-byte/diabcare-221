@@ -1,0 +1,17 @@
+# HTTPS automatique (Let's Encrypt) pour le domaine défini dans .env (DOMAIN=...)
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		-Server
+	}
+	# Taille max des envois (justificatifs professionnels : 5 Mo)
+	request_body {
+		max_size 8MB
+	}
+	reverse_proxy web:3000
+	log {
+		output stdout
+		format console
+	}
+}

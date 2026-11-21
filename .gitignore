@@ -13,3 +13,4 @@ coverage/
 frontend/out/
 backend/ml/artifacts/*.joblib
 uploads/
+backups/

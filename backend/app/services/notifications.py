@@ -5,29 +5,75 @@ dans OUTBOX (consultable par les tests et par /api/v1/dev/outbox) au lieu d'appe
 """
 from __future__ import annotations
 
+import html
 import logging
+import smtplib
+import threading
 from datetime import datetime, time, timedelta
+from email.message import EmailMessage
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import Connection
 
+from app.core.config import settings
 from app.core.security import now
 from app.db.session import all_, one, run
 
 log = logging.getLogger("diabcare.notifications")
 TZ = ZoneInfo("Africa/Dakar")
 OUTBOX: list[dict] = []
+OUTBOX_MAX = 500  # borne mémoire (OUTBOX ne sert qu'au dev et aux tests)
+
+
+def _outbox(entree: dict) -> None:
+    OUTBOX.append(entree)
+    del OUTBOX[:-OUTBOX_MAX]
 
 
 # ---------------------------------------------------------------- fournisseurs
 def send_sms(numero: str, texte: str) -> None:
-    OUTBOX.append({"canal": "SMS", "to": numero, "texte": texte[:480], "le": now().isoformat()})
+    _outbox({"canal": "SMS", "to": numero, "texte": texte[:480], "le": now().isoformat()})
     log.info("SMS -> %s : %s", numero, texte[:160])
 
 
+def _email_html(sujet: str, corps: str) -> str:
+    texte = html.escape(corps).replace("\n", "<br>")
+    lien = f'<p style="margin:24px 0 0"><a href="{settings.public_url}" style="color:#04785f;font-weight:600">{settings.public_url}</a></p>' if settings.public_url else ""
+    return f"""<!doctype html><html><body style="margin:0;background:#f4f7f6;font-family:Arial,sans-serif;color:#1e2330">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table width="100%" style="max-width:520px;background:#fff;border-radius:16px;overflow:hidden" cellpadding="0" cellspacing="0">
+<tr><td style="background:#04785f;padding:20px 28px;color:#fff;font-size:20px;font-weight:700">DiabCare <span style="color:#ffc070">221</span></td></tr>
+<tr><td style="padding:28px"><h1 style="font-size:18px;margin:0 0 12px">{html.escape(sujet)}</h1>
+<p style="font-size:15px;line-height:1.6;margin:0">{texte}</p>{lien}</td></tr>
+<tr><td style="padding:16px 28px;background:#f6f7f9;font-size:12px;color:#667591">Aide au suivi — ne remplace pas une consultation médicale. Ne partagez jamais vos codes.</td></tr>
+</table></td></tr></table></body></html>"""
+
+
+def _smtp_send(adresse: str, sujet: str, corps: str) -> None:
+    msg = EmailMessage()
+    msg["Subject"] = sujet
+    msg["From"] = settings.smtp_from
+    msg["To"] = adresse
+    msg.set_content(corps)
+    msg.add_alternative(_email_html(sujet, corps), subtype="html")
+    try:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as s:
+            s.starttls()
+            if settings.smtp_user:
+                s.login(settings.smtp_user, settings.smtp_password)
+            s.send_message(msg)
+        log.info("EMAIL envoyé -> %s : %s", adresse, sujet)
+    except Exception:  # un échec d'envoi ne doit jamais faire échouer la requête
+        log.exception("EMAIL échec -> %s : %s", adresse, sujet)
+
+
 def send_email(adresse: str, sujet: str, corps: str) -> None:
-    OUTBOX.append({"canal": "EMAIL", "to": adresse, "sujet": sujet, "texte": corps, "le": now().isoformat()})
-    log.info("EMAIL -> %s : %s", adresse, sujet)
+    _outbox({"canal": "EMAIL", "to": adresse, "sujet": sujet, "texte": corps, "le": now().isoformat()})
+    if settings.smtp_host and settings.env != "test":
+        # envoi hors du fil de la requête : la réponse n'attend pas le serveur SMTP
+        threading.Thread(target=_smtp_send, args=(adresse, sujet, corps), daemon=True).start()
+    else:
+        log.info("EMAIL (simulé) -> %s : %s", adresse, sujet)
 
 
 # ---------------------------------------------------------------- préférences

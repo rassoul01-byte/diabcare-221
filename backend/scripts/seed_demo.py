@@ -124,6 +124,8 @@ def prescription(c, pid, proid, lignes, taux_obs):
 
 def main() -> None:
     from app.core.config import settings
+    if settings.env == "prod":
+        raise SystemExit("seed_demo efface toute la base : interdit en production (utilisez scripts.create_admin).")
     migrate(settings.database_url, reset=True)
     with engine.begin() as c:
         assurer_modele(c)

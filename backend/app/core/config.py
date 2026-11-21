@@ -29,6 +29,24 @@ class Settings(BaseSettings):
     upload_max_mo: int = 5
     # En dev, les OTP sont renvoyés dans la réponse pour faciliter les tests (jamais en prod)
     expose_otp: bool = True
+    # Adresse publique de l'application (liens dans les e-mails)
+    public_url: str = ""
+    # Envoi réel des e-mails (ex. Brevo : smtp-relay.brevo.com:587). Vide = envoi simulé.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "DiabCare 221 <no-reply@diabcare221.sn>"
 
 
 settings = Settings()
+
+if settings.env == "prod":
+    # Garde-fous : l'application refuse de démarrer en production avec une configuration dangereuse
+    _faibles = {"dev-secret-change-me-please-32-bytes-min", "change-me-with-a-long-random-secret",
+                "remplacer-par-une-valeur-aleatoire-de-64-caracteres"}
+    if settings.jwt_secret in _faibles or len(settings.jwt_secret) < 32:
+        raise RuntimeError("DIABCARE_JWT_SECRET doit être une valeur aléatoire d'au moins 32 caractères en production")
+    if settings.sms_gateway_secret in {"dev-sms-secret", "change-me"}:
+        raise RuntimeError("DIABCARE_SMS_GATEWAY_SECRET doit être changé en production")
+    settings.expose_otp = False

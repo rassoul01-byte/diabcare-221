@@ -1,0 +1,80 @@
+# DiabCare 221 — production (serveur VPS)
+#   bash deploy/init-env.sh            # une seule fois : crée .env avec des secrets aléatoires
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Seul Caddy (ports 80/443) est exposé ; la base, l'API et l'interface restent sur le réseau interne.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: diabcare
+      POSTGRES_USER: diabcare
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U diabcare"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    environment: &api_env
+      DIABCARE_ENV: prod
+      DIABCARE_DATABASE_URL: postgresql+psycopg://diabcare:${DB_PASSWORD}@db:5432/diabcare
+      DIABCARE_JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      DIABCARE_SMS_GATEWAY_SECRET: ${SMS_GATEWAY_SECRET:?SMS_GATEWAY_SECRET manquant dans .env}
+      DIABCARE_CORS_ORIGINS: '["https://${DOMAIN}"]'
+      DIABCARE_PUBLIC_URL: https://${DOMAIN}
+      DIABCARE_SMTP_HOST: ${SMTP_HOST:-}
+      DIABCARE_SMTP_PORT: ${SMTP_PORT:-587}
+      DIABCARE_SMTP_USER: ${SMTP_USER:-}
+      DIABCARE_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      DIABCARE_SMTP_FROM: ${SMTP_FROM:-}
+      DIABCARE_SCHEDULER_ENABLED: "false"
+      FORWARDED_ALLOW_IPS: "*"
+      TZ: Africa/Dakar
+    volumes: [uploads:/app/uploads]
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+
+  worker:
+    # Tâches planifiées (rappels, escalade, oublis, IA nocturne) : une seule instance.
+    # Démarre après l'API pour ne pas appliquer les migrations en même temps qu'elle.
+    build: ./backend
+    environment:
+      <<: *api_env
+      DIABCARE_SCHEDULER_ENABLED: "true"
+    command: ["uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8001", "--workers", "1"]
+    healthcheck: { disable: true }
+    volumes: [uploads:/app/uploads]
+    depends_on: { api: { condition: service_healthy } }
+    restart: unless-stopped
+
+  web:
+    build: { context: ./frontend, args: { API_URL: "http://api:8000" } }
+    environment: { API_URL: "http://api:8000" }
+    depends_on: { api: { condition: service_healthy } }
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    environment: { DOMAIN: "${DOMAIN:?DOMAIN manquant dans .env}" }
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+    restart: unless-stopped
+
+  backup:
+    # Sauvegarde quotidienne de la base dans ./backups ; script : deploy/backup.sh (conservation 14 jours)
+    image: postgres:16-alpine
+    environment: { PGPASSWORD: "${DB_PASSWORD}", TZ: Africa/Dakar }
+    volumes: ["./backups:/backups", "./deploy/backup.sh:/backup.sh:ro"]
+    entrypoint: ["sh", "/backup.sh"]
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:
