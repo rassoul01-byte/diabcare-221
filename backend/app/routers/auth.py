@@ -14,7 +14,7 @@ from app.core.deps import DB, User, client_ip
 from app.core.errors import AppError
 from app.core.security import (DUMMY_HASH, create_access_token, hash_otp, hash_password, new_otp,
                                new_refresh_token, now, otp_matches, sha256, verify_password)
-from app.db.session import one, run
+from app.db.session import all_, one, run
 from app.services.notifications import send_email, send_sms
 
 router = APIRouter(prefix="/auth", tags=["Authentification"])
@@ -195,10 +195,36 @@ def verify_otp(body: OtpIn, db: DB, request: Request, response: Response):
     if not user or user["statut"] != "EN_ATTENTE":
         raise AppError(400, "OTP_INVALID", "Code invalide")
     _check_otp(db, user, "ACTIVATION", body.code)
+    if settings.validation_comptes and user["role"] == "PATIENT":
+        # contact vérifié, mais l'accès n'est ouvert qu'après validation par un administrateur
+        run(db, "UPDATE utilisateur SET statut='A_VALIDER', telephone_verifie = (telephone IS NOT NULL) WHERE id_utilisateur=:u",
+            u=user["id_utilisateur"])
+        audit(db, "COMPTE_A_VALIDER", user_id=user["id_utilisateur"], entite="utilisateur", id_entite=user["id_utilisateur"], ip=client_ip(request))
+        _prevenir_admins(db, user)
+        return {"statut": "A_VALIDER",
+                "message": "Votre adresse est vérifiée. Votre compte doit maintenant être validé par l'administrateur : "
+                           "vous recevrez un e-mail dès qu'il sera activé."}
     run(db, "UPDATE utilisateur SET statut='ACTIF', telephone_verifie = (telephone IS NOT NULL) WHERE id_utilisateur=:u", u=user["id_utilisateur"])
     audit(db, "ACTIVATION_COMPTE", user_id=user["id_utilisateur"], entite="utilisateur", id_entite=user["id_utilisateur"], ip=client_ip(request))
+    if user["role"] == "PROFESSIONNEL":
+        _prevenir_admins(db, user)
     user["statut"] = "ACTIF"
     return _issue_tokens(db, user, request, response)
+
+
+def _prevenir_admins(db, user: dict) -> None:
+    """Prévient chaque administrateur actif (notification + e-mail) qu'un nouveau compte attend sa validation."""
+    from app.services.notifications import notify, send_email
+    qui = user.get("email") or user.get("telephone") or "un utilisateur"
+    role = "soignant" if user["role"] == "PROFESSIONNEL" else "patient"
+    titre = f"Nouveau compte {role} à valider"
+    texte = f"{qui} vient de s'inscrire et attend votre validation."
+    lien = f"{settings.public_url}/admin/utilisateurs" if settings.public_url else ""
+    for a in all_(db, "SELECT id_utilisateur, email FROM utilisateur WHERE role='ADMIN' AND statut='ACTIF'"):
+        notify(db, a["id_utilisateur"], "COMPTE_A_VALIDER", titre, texte, lien="/admin/utilisateurs?a_valider=1",
+               cle=f"a_valider:{user['id_utilisateur']}:{a['id_utilisateur']}")
+        if a["email"]:
+            send_email(a["email"], f"DiabCare 221 — {titre}", f"{texte}\n\nValidez ou refusez ce compte depuis l'administration. {lien}".strip())
 
 
 @router.post("/resend-otp", summary="Renvoyer un code d'activation")
@@ -235,6 +261,9 @@ def login(body: LoginIn, db: DB, request: Request, response: Response):
         raise AppError(401, "BAD_CREDENTIALS", "Identifiant ou mot de passe incorrect")
     if user["statut"] == "EN_ATTENTE":
         raise AppError(403, "NOT_VERIFIED", "Compte non activé : saisissez le code reçu")
+    if user["statut"] == "A_VALIDER":
+        raise AppError(403, "PENDING_APPROVAL", "Votre compte est en attente de validation par l'administrateur. "
+                                                "Vous recevrez un e-mail dès qu'il sera activé.")
     if user["statut"] != "ACTIF":
         raise AppError(403, "SUSPENDED", "Compte suspendu : contactez l'administrateur")
     run(db, "UPDATE utilisateur SET tentatives_echec=0, verrouille_jusqua=NULL WHERE id_utilisateur=:u", u=user["id_utilisateur"])
@@ -318,7 +347,7 @@ def logout(request: Request, response: Response, db: DB, user: User, body: Refre
 def forgot(body: ForgotIn, db: DB, request: Request):
     user = _find_user(db, body.identifiant)
     out = {"message": "Si un compte correspond, un code de réinitialisation a été envoyé"}  # anti-énumération
-    if user and user["statut"] in ("ACTIF", "EN_ATTENTE"):
+    if user and user["statut"] in ("ACTIF", "EN_ATTENTE", "A_VALIDER"):
         code = _send_otp(db, user, "REINITIALISATION")
         audit(db, "DEMANDE_REINITIALISATION", user_id=user["id_utilisateur"], ip=client_ip(request))
         if settings.expose_otp and settings.env != "prod":

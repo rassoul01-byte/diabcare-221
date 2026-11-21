@@ -15,7 +15,7 @@
     "type_insuline": { "RAPIDE": "Rapide", "LENTE": "Lente", "MIXTE": "Mixte", "AUTRE": "Autre" },
     "type_examen": { "FOND_OEIL": "Fond d'œil", "PIEDS": "Examen des pieds", "FONCTION_RENALE": "Fonction rénale", "BILAN_LIPIDIQUE": "Bilan lipidique", "DENTAIRE": "Bilan dentaire", "AUTRE": "Autre" },
     "niveau": { "FAIBLE": "Faible", "MODERE": "Modéré", "ELEVE": "Élevé" },
-    "statut_compte": { "EN_ATTENTE": "En attente", "ACTIF": "Actif", "SUSPENDU": "Suspendu", "SUPPRIME": "Supprimé" },
+    "statut_compte": { "EN_ATTENTE": "Code non saisi", "A_VALIDER": "À valider", "ACTIF": "Actif", "SUSPENDU": "Suspendu", "SUPPRIME": "Supprimé" },
     "role": { "PATIENT": "Patient", "PROFESSIONNEL": "Professionnel", "ADMIN": "Administrateur" },
     "indicateur": { "glycemie": "Glycémie", "tension": "Tension", "poids": "Poids", "hba1c": "HbA1c", "insuline": "Insuline", "examen": "Bilan", "observance": "Observance", "prediction": "IA" }
   }

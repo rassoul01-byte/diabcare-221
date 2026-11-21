@@ -66,7 +66,7 @@ export default function Supervision() {
 
       {(enAttente > 0 || (errs?.length ?? 0) > 0 || (sec?.reutilisations_jeton_7j ?? 0) > 0) && (
         <div className="mb-5 grid gap-3 lg:grid-cols-3">
-          {enAttente > 0 && <Link href="/admin/utilisateurs" className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900 hover:shadow-soft"><UserCheck className="h-5 w-5" />{enAttente} professionnel{enAttente > 1 ? "s" : ""} à valider</Link>}
+          {enAttente > 0 && <Link href="/admin/utilisateurs?a_valider=1" className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900 hover:shadow-soft"><UserCheck className="h-5 w-5" />{enAttente} compte{enAttente > 1 ? "s" : ""} à valider</Link>}
           {(errs?.length ?? 0) > 0 && <a href="#notifications" className="flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-900 hover:shadow-soft"><Send className="h-5 w-5" />{errs!.length} notification{errs!.length > 1 ? "s" : ""} en échec</a>}
           {(sec?.reutilisations_jeton_7j ?? 0) > 0 && <Link href="/admin/audit?action=REUTILISATION_JETON" className="flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-900 hover:shadow-soft"><ShieldAlert className="h-5 w-5" />{sec.reutilisations_jeton_7j} réutilisation(s) de jeton (vol de session ?)</Link>}
         </div>

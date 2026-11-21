@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { dateFr, dateTimeFr, label, relative } from "@/lib/format";
 import { refreshAll, useApi } from "@/lib/hooks";
 
-const st: Record<string, any> = { ACTIF: "green", EN_ATTENTE: "amber", SUSPENDU: "red", SUPPRIME: "gray" };
+const st: Record<string, any> = { ACTIF: "green", A_VALIDER: "amber", EN_ATTENTE: "gray", SUSPENDU: "red", SUPPRIME: "gray" };
 const CONFIRM: Record<string, string> = {
   SUPPRIMER: "Supprimer ce compte ? L'identité est anonymisée, les suivis sont arrêtés ; l'historique médical et l'audit sont conservés. Action irréversible.",
   SUSPENDRE: "Suspendre ce compte ? Toutes ses sessions sont révoquées immédiatement.",
@@ -23,7 +23,7 @@ function useAct(onDone?: () => void) {
     if (CONFIRM[action] && !confirm(CONFIRM[action])) return false;
     try {
       await api(`/admin/utilisateurs/${id}`, { method: "PATCH", body: { action, motif } });
-      toast("success", { VALIDER_PRO: "Professionnel validé et notifié", REFUSER_PRO: "Refus envoyé au professionnel", DEVERROUILLER: "Compte déverrouillé", REVOQUER_SESSIONS: "Sessions révoquées", REINITIALISER_MDP: "Code de réinitialisation envoyé", SUSPENDRE: "Compte suspendu", ACTIVER: "Compte réactivé", SUPPRIMER: "Compte supprimé et anonymisé" }[action] || "Compte mis à jour");
+      toast("success", { VALIDER_PRO: "Professionnel validé et notifié", REFUSER_PRO: "Refus envoyé au professionnel", DEVERROUILLER: "Compte déverrouillé", REVOQUER_SESSIONS: "Sessions révoquées", REINITIALISER_MDP: "Code de réinitialisation envoyé", SUSPENDRE: "Compte suspendu", ACTIVER: "Compte activé : l'utilisateur est prévenu", SUPPRIMER: "Compte supprimé et anonymisé" }[action] || "Compte mis à jour");
       refreshAll();
       onDone?.();
       return true;
@@ -94,6 +94,7 @@ function Fiche({ id, onClose }: { id: string; onClose: () => void }) {
               {u.sessions.length > 0 && <Button size="sm" variant="secondary" onClick={() => act(id, "REVOQUER_SESSIONS")} icon={<LogOut className="h-4 w-4" />}>Déconnecter ({u.sessions.length})</Button>}
               {u.statut === "ACTIF" && <Button size="sm" variant="ghost" onClick={() => act(id, "SUSPENDRE")} icon={<Ban className="h-4 w-4" />}>Suspendre</Button>}
               {u.statut === "SUSPENDU" && <Button size="sm" variant="secondary" onClick={() => act(id, "ACTIVER")} icon={<Play className="h-4 w-4" />}>Réactiver</Button>}
+              {u.statut === "A_VALIDER" && <Button size="sm" onClick={() => act(id, "ACTIVER")} icon={<BadgeCheck className="h-4 w-4" />}>Valider le compte</Button>}
               <Button size="sm" variant="ghost" className="text-rose-600 hover:bg-rose-50" onClick={async () => { if (await act(id, "SUPPRIMER")) onClose(); }} icon={<Trash2 className="h-4 w-4" />}>Supprimer</Button>
             </div>
           )}
@@ -145,7 +146,7 @@ export default function Utilisateurs() {
   const { data, loading } = useApi<any>("/admin/utilisateurs", query);
   return (
     <>
-      <PageHeader eyebrow="ADM-01 · AUT-06 · AUT-07" title="Comptes et validations" subtitle="Aucun professionnel n'accède à un patient avant la vérification manuelle de son numéro d'ordre." action={<Button onClick={() => setInv(true)} icon={<ShieldPlus className="h-4 w-4" />}>Inviter un administrateur</Button>} />
+      <PageHeader eyebrow="ADM-01 · AUT-06 · AUT-07" title="Comptes et validations" subtitle="Chaque nouveau compte est validé par l'administrateur. Aucun professionnel n'accède à un patient avant la vérification de son numéro d'ordre." action={<Button onClick={() => setInv(true)} icon={<ShieldPlus className="h-4 w-4" />}>Inviter un administrateur</Button>} />
       <div className="mb-4 flex flex-col gap-3 lg:flex-row">
         <div className="relative flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" /><Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Nom, e-mail, téléphone, n° d'ordre…" className="pl-10" /></div>
         <Segmented size="sm" value={filtre} onChange={(v) => { setFiltre(v); setPage(1); }} options={[{ value: "valider", label: "À valider" }, { value: "", label: "Tous" }, { value: "PATIENT", label: "Patients" }, { value: "PROFESSIONNEL", label: "Professionnels" }, { value: "ADMIN", label: "Admins" }, { value: "SUSPENDU", label: "Suspendus" }]} />

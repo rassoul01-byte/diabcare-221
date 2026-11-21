@@ -7,6 +7,8 @@ os.environ.setdefault("DIABCARE_DATABASE_URL", "postgresql+psycopg://postgres@12
 os.environ.setdefault("DIABCARE_SCHEDULER_ENABLED", "false")
 os.environ.setdefault("DIABCARE_RATE_LIMIT_PER_MINUTE", "100000")
 os.environ.setdefault("DIABCARE_AUTH_RATE_LIMIT_PER_MINUTE", "100000")
+# parcours d inscription historique ; la validation par l admin est testée dans test_validation_comptes.py
+os.environ.setdefault("DIABCARE_VALIDATION_COMPTES", "false")
 
 import pytest  # noqa: E402
 

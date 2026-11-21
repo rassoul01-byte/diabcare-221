@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field, model_validator
 
 from app.core.audit import audit
+from app.core.config import settings
 from app.core.deps import DB, Admin
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.db.session import all_, one, run, scalar
@@ -65,7 +66,7 @@ def utilisateurs(db: DB, _: Admin, role: str | None = None, statut: str | None =
                  a_valider: bool = False, page: int = Query(1, ge=1), taille: int = Query(30, le=100)):
     where = """(CAST(:r AS TEXT) IS NULL OR u.role::text = CAST(:r AS TEXT)) AND (CAST(:s AS TEXT) IS NULL OR u.statut::text = CAST(:s AS TEXT))
                AND (CAST(:q AS TEXT) IS NULL OR concat_ws(' ', u.email, u.telephone, p.nom, p.prenom, ps.nom, ps.prenom, ps.numero_ordre) ILIKE '%' || CAST(:q AS TEXT) || '%')
-               AND (NOT :av OR (ps.id_professionnel IS NOT NULL AND NOT ps.valide AND u.statut='ACTIF'))"""
+               AND (NOT :av OR u.statut='A_VALIDER' OR (ps.id_professionnel IS NOT NULL AND NOT ps.valide AND u.statut='ACTIF'))"""
     params = dict(r=role, s=statut, q=q, av=a_valider)
     base = """FROM utilisateur u LEFT JOIN patient p ON p.id_patient=u.id_utilisateur
               LEFT JOIN professionnel_sante ps ON ps.id_professionnel=u.id_utilisateur"""
@@ -76,6 +77,17 @@ def utilisateurs(db: DB, _: Admin, role: str | None = None, statut: str | None =
                          (u.verrouille_jusqua > now()) AS verrouille
                          {base} WHERE {where} ORDER BY u.created_at DESC LIMIT :l OFFSET :o""", **params, l=taille, o=(page - 1) * taille)
     return {"items": items, "total": scalar(db, f"SELECT count(*) {base} WHERE {where}", **params), "page": page}
+
+
+def _annoncer_validation(db, u: dict) -> None:
+    """Prévient l'utilisateur (e-mail / SMS) que son compte vient d'être validé."""
+    from app.services.notifications import send_email, send_sms
+    lien = f" Connectez-vous : {settings.public_url}/connexion" if settings.public_url else ""
+    texte = f"Bonne nouvelle : votre compte DiabCare 221 a été validé par l'administrateur.{lien}"
+    if u["email"]:
+        send_email(u["email"], "Votre compte DiabCare 221 est activé", texte)
+    if u["telephone"]:
+        send_sms(u["telephone"], texte[:300])
 
 
 @router.patch("/utilisateurs/{user_id}", summary="ADM-01 / AUT-07 Activer, suspendre, supprimer, valider un pro")
@@ -97,7 +109,11 @@ def agir_utilisateur(user_id: UUID, body: UserAction, db: DB, admin: Admin):
             raise Invalid("Aucun e-mail ni téléphone pour envoyer le code")
         _send_otp(db, u, "REINITIALISATION")
     elif body.action == "ACTIVER":
+        if u["statut"] == "EN_ATTENTE":
+            raise Invalid("Le contact de ce compte n'est pas encore vérifié : l'utilisateur doit d'abord saisir son code")
         run(db, "UPDATE utilisateur SET statut='ACTIF', tentatives_echec=0, verrouille_jusqua=NULL WHERE id_utilisateur=:u", u=user_id)
+        if u["statut"] == "A_VALIDER":
+            _annoncer_validation(db, u)
     elif body.action == "SUSPENDRE":
         run(db, "UPDATE utilisateur SET statut='SUSPENDU' WHERE id_utilisateur=:u", u=user_id)
         run(db, "UPDATE session_refresh SET revoque_le=now() WHERE id_utilisateur=:u AND revoque_le IS NULL", u=user_id)  # ADM-01
@@ -112,6 +128,7 @@ def agir_utilisateur(user_id: UUID, body: UserAction, db: DB, admin: Admin):
         if f and f["justificatif_fichier"]:
             from app.routers.compte import upload_root
             (upload_root() / f["justificatif_fichier"]).unlink(missing_ok=True)
+            run(db, "DELETE FROM justificatif_fichier WHERE id_professionnel=:u", u=user_id)
             run(db, "UPDATE professionnel_sante SET justificatif_fichier=NULL WHERE id_professionnel=:u", u=user_id)
     elif body.action in ("VALIDER_PRO", "REFUSER_PRO"):
         ps = one(db, "SELECT * FROM professionnel_sante WHERE id_professionnel=:u", u=user_id)

@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { OtpInput } from "@/components/otp";
 import { AuthLayout, DevCode } from "@/components/auth-layout";
+import { Clock3 } from "lucide-react";
 import { Button, Notice } from "@/components/ui";
 import { api, errMsg } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
@@ -17,6 +18,7 @@ function Verify() {
   const [busy, setBusy] = useState(false);
   const [dev, setDev] = useState<string | undefined>();
   const [cool, setCool] = useState(30);
+  const [attente, setAttente] = useState<string | null>(null);
 
   useEffect(() => { setDev(sessionStorage.getItem("dc_dev_otp") || undefined); }, []);
   useEffect(() => { if (cool > 0) { const t = setTimeout(() => setCool(cool - 1), 1000); return () => clearTimeout(t); } }, [cool]);
@@ -28,6 +30,7 @@ function Verify() {
     try {
       const t = await api("/auth/verify-otp", { method: "POST", body: { identifiant: id, code } });
       sessionStorage.removeItem("dc_dev_otp");
+      if (t.statut === "A_VALIDER") { setAttente(t.message); return; }
       const me = await login(t);
       router.replace(homeFor(me));
     } catch (e) {
@@ -44,6 +47,18 @@ function Verify() {
     if (r.dev_otp) { setDev(r.dev_otp); sessionStorage.setItem("dc_dev_otp", r.dev_otp); }
     setCool(30);
   }
+
+  if (attente) return (
+    <AuthLayout title="Compte en attente de validation" subtitle="Encore une petite étape avant d'accéder à DiabCare 221.">
+      <div className="space-y-5">
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <Clock3 className="mt-0.5 h-5 w-5 shrink-0" />
+          <p>{attente}</p>
+        </div>
+        <Button href="/" variant="secondary" size="lg" className="w-full">Retour à l'accueil</Button>
+      </div>
+    </AuthLayout>
+  );
 
   return (
     <AuthLayout title="Vérifiez votre identité" subtitle={<>Saisissez le code à 6 chiffres envoyé à <b className="text-ink-800">{id}</b>. Il expire dans 10 minutes.</>}>
