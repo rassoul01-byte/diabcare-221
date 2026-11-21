@@ -9,6 +9,8 @@ export type Me = {
   role: "PATIENT" | "PROFESSIONNEL" | "ADMIN";
   email: string | null;
   telephone: string | null;
+  telephone_verifie?: boolean;
+  telephone_en_attente?: string | null;
   nom?: string | null;
   prenom?: string | null;
   profil_complet?: boolean;

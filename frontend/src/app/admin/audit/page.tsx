@@ -1,10 +1,11 @@
 "use client";
 
-import { Lock, Search } from "lucide-react";
-import { useState } from "react";
+import { Download, Lock, Search } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Badge, Button, Card, Empty, Field, Input, PageHeader, Skeleton } from "@/components/ui";
 import { dateTimeFr, label } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
+import { download } from "@/lib/api";
 
 const tone = (a: string) => (a.includes("REFUSE") || a.includes("ECHEC") || a.includes("REUTILISATION") ? "red" : a.includes("SUPPRESSION") || a.includes("ADMIN") ? "orange" : a.includes("LECTURE") || a.includes("EXPORT") ? "blue" : a.includes("CONSENTEMENT") ? "violet" : "gray");
 
@@ -12,18 +13,25 @@ export default function Audit() {
   const [f, setF] = useState({ utilisateur: "", action: "", entite: "", debut: "", fin: "" });
   const [q, setQ] = useState(f);
   const [page, setPage] = useState(1);
-  const { data, loading } = useApi<any>("/admin/audit", { ...Object.fromEntries(Object.entries(q).map(([k, v]) => [k, v || undefined])), page });
+  useEffect(() => {
+    const a = new URLSearchParams(window.location.search).get("action");
+    if (a) { setF((x) => ({ ...x, action: a })); setQ((x) => ({ ...x, action: a })); }
+  }, []);
+  const clean = Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>;
+  const { data, loading } = useApi<any>("/admin/audit", { ...clean, page });
+  const { data: actions } = useApi<string[]>("/admin/audit/actions");
+  const exporter = () => download("/admin/audit/export?" + new URLSearchParams(clean).toString(), "audit-diabcare.csv");
   return (
     <>
       <PageHeader eyebrow="ADM-04 · TRA-02" title="Journal d'audit" subtitle={<span className="flex items-center gap-1.5"><Lock className="h-4 w-4" />Ajout seul : aucune ligne ne peut être modifiée ou supprimée (garanti par la base).</span>} />
       <Card className="mb-4 p-4">
         <form onSubmit={(e) => { e.preventDefault(); setQ(f); setPage(1); }} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_.8fr_.8fr_auto] lg:items-end">
           <Field label="Utilisateur"><Input value={f.utilisateur} onChange={(e) => setF({ ...f, utilisateur: e.target.value })} placeholder="e-mail ou id" /></Field>
-          <Field label="Action"><Input value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })} placeholder="LECTURE, CONNEXION…" /></Field>
+          <Field label="Action"><Input list="actions" value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })} placeholder="LECTURE, CONNEXION…" /><datalist id="actions">{(actions || []).map((a) => <option key={a} value={a} />)}</datalist></Field>
           <Field label="Entité"><Input value={f.entite} onChange={(e) => setF({ ...f, entite: e.target.value })} placeholder="patient, prescription…" /></Field>
           <Field label="Du"><Input type="date" value={f.debut} onChange={(e) => setF({ ...f, debut: e.target.value })} /></Field>
           <Field label="Au"><Input type="date" value={f.fin} onChange={(e) => setF({ ...f, fin: e.target.value })} /></Field>
-          <Button type="submit" icon={<Search className="h-4 w-4" />}>Filtrer</Button>
+          <div className="flex gap-2"><Button type="submit" icon={<Search className="h-4 w-4" />}>Filtrer</Button><Button type="button" variant="secondary" onClick={exporter} icon={<Download className="h-4 w-4" />} title="Exporter en CSV (filtres appliqués)">CSV</Button></div>
         </form>
       </Card>
       <Card className="overflow-x-auto">

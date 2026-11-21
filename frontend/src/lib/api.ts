@@ -86,3 +86,24 @@ export async function download(path: string, filename: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+
+/** Envoi multipart (justificatifs). Le navigateur fixe lui-même l'en-tête Content-Type avec la frontière. */
+export async function upload<T = any>(path: string, form: FormData, retry = true): Promise<T> {
+  const h: Record<string, string> = { Accept: "application/json" };
+  if (accessToken) h.Authorization = `Bearer ${accessToken}`;
+  const res = await fetch(`/api/v1${path}`, { method: "POST", body: form, headers: h, credentials: "same-origin" });
+  if (res.status === 401 && retry && (await refreshSession())) return upload<T>(path, form, false);
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw { status: res.status, ...(j.error || { code: "HTTP_" + res.status, message: "Envoi impossible" }) } as ApiError;
+  return j;
+}
+
+/** Ouvre un fichier protégé (ex. justificatif) dans un nouvel onglet sans exposer le jeton dans l'URL. */
+export async function openProtected(path: string) {
+  const win = window.open("", "_blank");
+  const res = await api<Response>(path, { raw: true });
+  const url = URL.createObjectURL(await res.blob());
+  if (win) win.location.href = url;
+  else window.location.href = url;
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

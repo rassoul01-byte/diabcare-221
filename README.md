@@ -70,6 +70,7 @@ Mot de passe commun : `Diabcare2026`
 | `dr.ba@diabcare.sn` | Médecin **en attente de validation** |
 | `admin@diabcare.sn` | Administrateur |
 
+Les administrateurs se connectent en **deux étapes** (mot de passe puis code à usage unique).
 En développement, les codes OTP sont affichés à l'écran et les SMS / e-mails simulés sont visibles sur
 `GET /api/v1/dev/outbox`. Saisie SMS simulée :
 ```bash
@@ -79,7 +80,7 @@ curl -X POST localhost:8000/api/v1/sms/inbound -H "X-SMS-Secret: dev-sms-secret"
 
 ## Tests
 ```bash
-cd backend && python -m pytest          # 76 tests : contraintes SQL, auth, accès, alertes, soins, IA, SMS, admin, tâches
+cd backend && python -m pytest          # 92 tests : contraintes SQL, auth, accès, alertes, soins, IA, SMS, admin, tâches
 cd frontend && npm run typecheck && npm run build
 ```
 La CI GitHub Actions (`.github/workflows/ci.yml`) exécute les deux suites et construit les images Docker.
@@ -98,13 +99,16 @@ La CI GitHub Actions (`.github/workflows/ci.yml`) exécute les deux suites et co
 | Rendez-vous | RDV | `rendez_vous.py` + trigger RG-13 | Rendez-vous / agenda |
 | Alertes, notifications | ALE, NOT | `services/alertes.py`, `services/notifications.py` | Alertes, centre de notifications, préférences |
 | Tableau de bord pro | PRO-01…04 | `pro.py` | Espace soignant |
-| Administration | ADM-01…05 | `admin.py` | Supervision, comptes, règles, audit, médicaments |
+| Administration | ADM-01…05, AUT-06/07 | `admin.py`, `admin_plus.py` | Supervision (sécurité, statistiques, tâches, notifications en échec), comptes (fiche, invitation d'admins, justificatifs, déverrouillage), règles (simulateur, validation médicale tracée), audit (export CSV), annonces, médicaments |
+| Sécurité du compte | — | `compte.py`, `auth.py` | Mot de passe, téléphone vérifié par SMS, appareils connectés |
 | IA / ML | IAM-01…07 | `services/ml.py`, `ml_training.py` | Carte de risque, modèle IA (admin) |
 | Accessibilité | ACC-01…04 | `sync_sms.py` | PWA hors-ligne, SMS, i18n (`src/i18n/fr.json`) |
 | Traçabilité | TRA-01…03 | `core/audit.py` + trigger | Journal d'audit, « qui a consulté mes données » |
 
 ## Sécurité
 - Argon2id, OTP hachés (HMAC), verrouillage 15 min après 5 échecs, anti-énumération.
+- Double authentification obligatoire pour les administrateurs ; un administrateur ne voit jamais de données médicales et ne connaît jamais le mot de passe d'un utilisateur (réinitialisation par code).
+- Justificatifs professionnels : type vérifié sur le contenu (PDF/JPG/PNG), 5 Mo max, stockés hors racine web, consultation auditée.
 - Refresh token rotatif ; réutilisation détectée → révocation de toutes les sessions.
 - Contrôle d'accès à trois niveaux (rôle, suivi actif, consentement par portée) ; tout refus est journalisé.
 - Journal d'audit en ajout seul (trigger : `UPDATE`, `DELETE`, `TRUNCATE` interdits) ; aucun compte n'est supprimé physiquement (anonymisation).

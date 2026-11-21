@@ -3,6 +3,7 @@
 import { BellRing, BrainCircuit, Download, FileSpreadsheet, FileText, Lock, Target, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AccountSecurity } from "@/components/account-security";
 import { RiskCard } from "@/components/risk-card";
 import { Button, Card, CardHeader, Field, Input, Notice, PageHeader, Toggle, useToast } from "@/components/ui";
 import { api, download, errMsg } from "@/lib/api";
@@ -122,8 +123,11 @@ export default function Parametres() {
           <p className="font-display text-[17px] font-bold">Saisie par SMS</p>
           <p className="mt-1 text-sm text-ink-500">Depuis votre numéro vérifié ({me?.telephone || "aucun numéro"}), envoyez :</p>
           <div className="mt-3 flex flex-wrap gap-2 font-mono text-sm">{["GLY 1,05 JEUN", "GLY 1,40 APRES", "TA 130/80", "POIDS 72,5"].map((x) => <span key={x} className="rounded-xl bg-ink-100 px-3 py-1.5 font-semibold">{x}</span>)}</div>
+          {!me?.telephone_verifie && <p className="mt-3 text-sm font-medium text-amber-700">Ajoutez et vérifiez votre numéro dans « Sécurité du compte » ci-dessous pour activer la saisie par SMS.</p>}
         </Card>
       </div>
+      <h2 id="securite" className="mb-3 mt-8 text-xl font-extrabold">Sécurité du compte</h2>
+      <AccountSecurity />
     </>
   );
 }

@@ -1,10 +1,11 @@
 "use client";
 
-import { Eye, EyeOff, LogIn } from "lucide-react";
+import { Eye, EyeOff, LogIn, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AuthLayout } from "@/components/auth-layout";
+import { AuthLayout, DevCode } from "@/components/auth-layout";
+import { OtpInput } from "@/components/otp";
 import { Button, Field, Input, Notice } from "@/components/ui";
 import { api, errMsg, type ApiError } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
@@ -23,6 +24,27 @@ export default function Connexion() {
   const [show, setShow] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mfa, setMfa] = useState<{ dev?: string } | null>(null);
+  const [code, setCode] = useState("");
+
+  async function finish(t: any) {
+    const me = await login(t);
+    router.replace(homeFor(me));
+  }
+
+  async function verifyMfa(e?: React.FormEvent) {
+    e?.preventDefault();
+    setErr(null);
+    setBusy(true);
+    try {
+      await finish(await api("/auth/login/mfa", { method: "POST", body: { identifiant: id, code } }));
+    } catch (e) {
+      setErr(errMsg(e));
+      setCode("");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -30,8 +52,11 @@ export default function Connexion() {
     setBusy(true);
     try {
       const t = await api("/auth/login", { method: "POST", body: { identifiant: id, mot_de_passe: pwd } });
-      const me = await login(t);
-      router.replace(homeFor(me));
+      if (t.mfa_requis) {
+        setMfa({ dev: t.dev_otp });
+        return;
+      }
+      await finish(t);
     } catch (e) {
       const a = e as ApiError;
       if (a.code === "NOT_VERIFIED") router.push(`/verification?id=${encodeURIComponent(id)}`);
@@ -40,6 +65,19 @@ export default function Connexion() {
       setBusy(false);
     }
   }
+
+  if (mfa)
+    return (
+      <AuthLayout title="Vérification en deux étapes" subtitle={<>Compte administrateur : saisissez le code envoyé à <b className="text-ink-800">{id}</b>.</>}
+        footer={<button onClick={() => { setMfa(null); setCode(""); setErr(null); }} className="font-semibold text-brand-700 hover:underline">Retour</button>}>
+        <form onSubmit={verifyMfa} className="space-y-5">
+          <DevCode code={mfa.dev} />
+          {err && <Notice tone="red">{err}</Notice>}
+          <OtpInput value={code} onChange={(v) => { setCode(v); }} />
+          <Button type="submit" loading={busy} disabled={code.length !== 6} size="lg" className="w-full" icon={<ShieldCheck className="h-5 w-5" />}>Valider</Button>
+        </form>
+      </AuthLayout>
+    );
 
   return (
     <AuthLayout

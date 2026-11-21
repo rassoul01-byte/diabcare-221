@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BrainCircuit, Pill, ScrollText, SlidersHorizontal, Users } from "lucide-react";
+import { Activity, BrainCircuit, Megaphone, Pill, ScrollText, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
 import { AppShell, type NavItem } from "@/components/shell";
 
 const nav: NavItem[] = [
@@ -10,6 +10,8 @@ const nav: NavItem[] = [
   { href: "/admin/audit", label: "Journal d'audit", icon: ScrollText, mobile: true },
   { href: "/admin/medicaments", label: "Médicaments", icon: Pill },
   { href: "/admin/ia", label: "Modèle IA", icon: BrainCircuit, mobile: true },
+  { href: "/admin/annonces", label: "Annonces", icon: Megaphone },
+  { href: "/admin/compte", label: "Sécurité du compte", icon: ShieldCheck },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

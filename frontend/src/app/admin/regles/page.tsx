@@ -1,8 +1,8 @@
 "use client";
 
-import { History, Pencil, Plus, ShieldAlert, ShieldCheck } from "lucide-react";
+import { FlaskConical, History, Pencil, Plus, ShieldAlert, ShieldCheck, Stethoscope } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Card, Field, Input, Modal, Notice, PageHeader, Select, Skeleton, Toggle, graviteTone, useToast } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Field, Input, Modal, Notice, PageHeader, Segmented, Select, Skeleton, Toggle, cx, graviteTone, useToast } from "@/components/ui";
 import { api, errMsg } from "@/lib/api";
 import { dateTimeFr, label, num } from "@/lib/format";
 import { refreshAll, useApi } from "@/lib/hooks";
@@ -51,7 +51,7 @@ function Editor({ open, onClose, regle }: { open: boolean; onClose: () => void; 
         <div className="grid gap-x-6 sm:grid-cols-2">
           <Toggle checked={f.active} onChange={(v) => setF({ ...f, active: v })} label="Active" />
           <Toggle checked={f.utilise_cible_patient} onChange={(v) => setF({ ...f, utilise_cible_patient: v })} label="Utiliser la cible du patient" />
-          <Toggle checked={f.validee_medicalement} onChange={(v) => setF({ ...f, validee_medicalement: v })} label="Validée par un professionnel de santé" description="RG-20 : obligatoire avant production. Toute modification de seuil invalide la validation." />
+          <p className="text-xs text-ink-500 sm:col-span-2">RG-20 : la validation médicale s'enregistre depuis la liste (bouton stéthoscope) ; toute modification de seuil l'annule.</p>
         </div>
       </form>
     </Modal>
@@ -67,14 +67,83 @@ function Versions({ regle, onClose }: { regle: any; onClose: () => void }) {
   );
 }
 
+function Valider({ regle, onClose }: { regle: any; onClose: () => void }) {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  async function ok() {
+    setBusy(true);
+    try {
+      await api(`/admin/regles-alerte/${regle.id_regle}/valider`, { method: "POST", body: { note: note || null } });
+      toast("success", "Validation médicale enregistrée");
+      refreshAll();
+      onClose();
+    } catch (e) { toast("error", errMsg(e)); } finally { setBusy(false); }
+  }
+  return (
+    <Modal open onClose={onClose} title={`Valider ${regle.code}`} footer={<><Button variant="secondary" onClick={onClose} className="flex-1">Annuler</Button><Button onClick={ok} loading={busy} disabled={note.length < 3} className="flex-[2]">Enregistrer la validation</Button></>}>
+      <div className="space-y-4">
+        <p className="text-sm text-ink-600">Seuil actuel : <b className="font-mono">{regle.operateur} {num(regle.seuil)}{regle.seuil_secondaire != null && ` / ${num(regle.seuil_secondaire)}`}</b> · gravité {label("gravite", regle.gravite).toLowerCase()}</p>
+        <Field label="Professionnel ayant validé" hint="Nom, fonction et référence (compte rendu du comité, etc.)"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Dr A. Ndiaye, endocrinologue — comité du 12/11" autoFocus /></Field>
+        <Notice tone="amber">Cette attestation est horodatée, rattachée à votre compte et tracée dans le journal d'audit.</Notice>
+      </div>
+    </Modal>
+  );
+}
+
+function Simulateur() {
+  const [ind, setInd] = useState<"glycemie" | "tension" | "hba1c">("glycemie");
+  const [v, setV] = useState("0,5");
+  const [v2, setV2] = useState("95");
+  const [res, setRes] = useState<any>(null);
+  const toast = useToast();
+  async function run(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      setRes(await api("/admin/regles-alerte/tester", { method: "POST", body: { indicateur: ind, valeur: Number(v.replace(",", ".")), valeur_secondaire: ind === "tension" ? Number(v2) : null } }));
+    } catch (e) { toast("error", errMsg(e)); }
+  }
+  return (
+    <Card className="mb-5">
+      <CardHeader title="Simulateur" subtitle="Vérifiez quelles règles se déclenchent pour une valeur, sans rien enregistrer" icon={<FlaskConical className="h-5 w-5" />} />
+      <form onSubmit={run} className="flex flex-col gap-3 p-5 lg:flex-row lg:items-end">
+        <Field label="Indicateur" className="lg:w-80"><Segmented value={ind} onChange={(x) => { setInd(x); setRes(null); setV(x === "glycemie" ? "0,5" : x === "tension" ? "150" : "8,4"); }} options={[{ value: "glycemie", label: "Glycémie" }, { value: "tension", label: "Tension" }, { value: "hba1c", label: "HbA1c" }]} /></Field>
+        <Field label={ind === "glycemie" ? "Valeur (g/L)" : ind === "tension" ? "Systolique" : "HbA1c (%)"}><Input value={v} onChange={(e) => setV(e.target.value)} className="lg:w-32" /></Field>
+        {ind === "tension" && <Field label="Diastolique"><Input value={v2} onChange={(e) => setV2(e.target.value)} className="lg:w-32" /></Field>}
+        <Button type="submit">Simuler</Button>
+      </form>
+      {res && (
+        <div className="border-t border-ink-100 px-5 py-4">
+          <div className="space-y-2">
+            {res.resultats.map((r: any) => (
+              <div key={r.code} className={cx("flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 text-sm", r.retenue ? "bg-rose-50" : r.declenchee ? "bg-amber-50" : "bg-ink-50")}>
+                <Badge tone={graviteTone[r.gravite]}>{label("gravite", r.gravite)}</Badge>
+                <span className="font-mono text-xs">{r.code}</span>
+                <span className="text-ink-500">seuil {num(r.seuil_applique)}</span>
+                <span className="ml-auto font-semibold">{r.retenue ? "→ alerte créée" : r.declenchee ? (r.active ? "couverte par une règle plus grave" : "déclenchée mais inactive") : "non déclenchée"}</span>
+                {r.remarque && <span className="w-full text-xs text-ink-500">{r.remarque}</span>}
+                {r.message && <span className="w-full text-xs text-ink-700">« {r.message} »</span>}
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-ink-500">{res.info}</p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+
 export default function Regles() {
   const { data } = useApi<any[]>("/admin/regles-alerte");
   const [ed, setEd] = useState<{ r?: any } | null>(null);
   const [hist, setHist] = useState<any>(null);
+  const [val, setVal] = useState<any>(null);
   const nonValidees = (data || []).filter((r) => r.active && !r.validee_medicalement).length;
   return (
     <>
       <PageHeader eyebrow="ADM-02" title="Règles de détection" subtitle="Seuils paramétrables, versionnés automatiquement à chaque modification." action={<Button onClick={() => setEd({})} icon={<Plus className="h-4 w-4" />}>Nouvelle règle</Button>} />
+      <Simulateur />
       {nonValidees > 0 && <Notice tone="amber" className="mb-5" title={`${nonValidees} règle(s) active(s) non validée(s) médicalement`}>RG-20 : les seuils par défaut doivent être validés par un professionnel de santé avant la mise en production.</Notice>}
       {!data ? <Skeleton className="h-80" /> : (
         <Card className="overflow-x-auto">
@@ -87,9 +156,9 @@ export default function Regles() {
                   <td className="px-3">{label("indicateur", r.indicateur)}</td>
                   <td className="whitespace-nowrap px-3 font-mono text-xs">{r.operateur} {num(r.seuil)}{r.seuil_secondaire != null && ` / ${num(r.seuil_secondaire)}`}{r.nb_consecutif > 1 && ` ×${r.nb_consecutif}`}{r.fenetre_jours && ` · ${r.fenetre_jours} j`}{r.utilise_cible_patient && " · cible patient"}</td>
                   <td className="px-3"><Badge tone={graviteTone[r.gravite]}>{label("gravite", r.gravite)}</Badge></td>
-                  <td className="px-3"><div className="flex gap-1">{r.active ? <Badge tone="green">active</Badge> : <Badge tone="gray">inactive</Badge>}{r.validee_medicalement ? <ShieldCheck className="h-5 w-5 text-brand-600" /> : <ShieldAlert className="h-5 w-5 text-amber-500" />}</div></td>
+                  <td className="px-3"><div className="flex gap-1">{r.active ? <Badge tone="green">active</Badge> : <Badge tone="gray">inactive</Badge>}{r.validee_medicalement ? <ShieldCheck className="h-5 w-5 text-brand-600" /> : <ShieldAlert className="h-5 w-5 text-amber-500" />}</div>{r.validee_medicalement && r.validee_note && <p className="mt-1 max-w-[200px] truncate text-xs text-ink-400" title={r.validee_note}>{r.validee_note}</p>}</td>
                   <td className="px-3 text-ink-500">{r.version}</td>
-                  <td className="whitespace-nowrap px-3 text-right"><button onClick={() => setHist(r)} className="rounded-lg p-2 text-ink-400 hover:bg-ink-100" aria-label="Historique"><History className="h-4 w-4" /></button><button onClick={() => setEd({ r })} className="rounded-lg p-2 text-ink-400 hover:bg-ink-100" aria-label="Modifier"><Pencil className="h-4 w-4" /></button></td>
+                  <td className="whitespace-nowrap px-3 text-right">{!r.validee_medicalement && <button onClick={() => setVal(r)} className="rounded-lg p-2 text-amber-500 hover:bg-amber-50" aria-label="Enregistrer la validation médicale" title="Enregistrer la validation médicale"><Stethoscope className="h-4 w-4" /></button>}<button onClick={() => setHist(r)} className="rounded-lg p-2 text-ink-400 hover:bg-ink-100" aria-label="Historique"><History className="h-4 w-4" /></button><button onClick={() => setEd({ r })} className="rounded-lg p-2 text-ink-400 hover:bg-ink-100" aria-label="Modifier"><Pencil className="h-4 w-4" /></button></td>
                 </tr>
               ))}
             </tbody>
@@ -98,6 +167,7 @@ export default function Regles() {
       )}
       {ed && <Editor open onClose={() => setEd(null)} regle={ed.r} />}
       {hist && <Versions regle={hist} onClose={() => setHist(null)} />}
+      {val && <Valider regle={val} onClose={() => setVal(null)} />}
     </>
   );
 }
