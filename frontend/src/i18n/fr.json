@@ -1,0 +1,22 @@
+{
+  "app": { "nom": "DiabCare 221", "slogan": "Votre diabète, suivi au quotidien.", "avertissement": "Aide au suivi : ne remplace pas un avis médical." },
+  "enums": {
+    "contexte": { "A_JEUN": "À jeun", "AVANT_REPAS": "Avant repas", "APRES_REPAS": "Après repas", "COUCHER": "Coucher", "NUIT": "Nuit", "AUTRE": "Autre" },
+    "gravite": { "INFO": "Info", "MODEREE": "Modérée", "ELEVEE": "Élevée", "CRITIQUE": "Critique" },
+    "statut_alerte": { "OUVERTE": "Ouverte", "ACQUITTEE": "Acquittée", "RESOLUE": "Résolue" },
+    "type_diabete": { "TYPE_1": "Type 1", "TYPE_2": "Type 2", "GESTATIONNEL": "Gestationnel", "AUTRE": "Autre" },
+    "categorie": { "MEDECIN": "Médecin", "ENDOCRINOLOGUE": "Endocrinologue", "INFIRMIER": "Infirmier·ère", "DIETETICIEN": "Diététicien·ne" },
+    "portee": { "GLYCEMIE": "Glycémie", "TENSION": "Tension", "POIDS": "Poids", "HBA1C": "HbA1c", "INSULINE": "Insuline", "BILAN": "Bilans annuels", "ALIMENTATION": "Alimentation", "ACTIVITE": "Activité physique", "TRAITEMENTS": "Traitements", "IA": "Analyse IA" },
+    "statut_suivi": { "EN_ATTENTE": "En attente", "ACTIF": "Actif", "TERMINE": "Terminé", "REFUSE": "Refusé" },
+    "statut_rdv": { "PROPOSE": "À confirmer", "CONFIRME": "Confirmé", "ANNULE": "Annulé", "REALISE": "Réalisé", "MANQUE": "Manqué" },
+    "statut_prise": { "PRISE": "Prise", "OUBLIEE": "Oubliée", "RETARDEE": "En retard" },
+    "type_repas": { "PETIT_DEJEUNER": "Petit-déjeuner", "DEJEUNER": "Déjeuner", "DINER": "Dîner", "COLLATION": "Collation" },
+    "intensite": { "LEGERE": "Légère", "MODEREE": "Modérée", "INTENSE": "Intense" },
+    "type_insuline": { "RAPIDE": "Rapide", "LENTE": "Lente", "MIXTE": "Mixte", "AUTRE": "Autre" },
+    "type_examen": { "FOND_OEIL": "Fond d'œil", "PIEDS": "Examen des pieds", "FONCTION_RENALE": "Fonction rénale", "BILAN_LIPIDIQUE": "Bilan lipidique", "DENTAIRE": "Bilan dentaire", "AUTRE": "Autre" },
+    "niveau": { "FAIBLE": "Faible", "MODERE": "Modéré", "ELEVE": "Élevé" },
+    "statut_compte": { "EN_ATTENTE": "En attente", "ACTIF": "Actif", "SUSPENDU": "Suspendu", "SUPPRIME": "Supprimé" },
+    "role": { "PATIENT": "Patient", "PROFESSIONNEL": "Professionnel", "ADMIN": "Administrateur" },
+    "indicateur": { "glycemie": "Glycémie", "tension": "Tension", "poids": "Poids", "hba1c": "HbA1c", "insuline": "Insuline", "examen": "Bilan", "observance": "Observance", "prediction": "IA" }
+  }
+}
