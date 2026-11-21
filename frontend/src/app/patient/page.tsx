@@ -2,7 +2,7 @@
 
 import { ArrowRight, BellRing, BrainCircuit, CalendarDays, Check, Droplet, Footprints, HeartPulse, MessageCircleHeart, Pill, Plus, Scale, Utensils, X } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Sparkline, ZoneBar } from "@/components/charts";
 import { MeasureModal, type MeasureType } from "@/components/measure-forms";
 import { RiskCard } from "@/components/risk-card";
@@ -20,6 +20,7 @@ export default function PatientHome() {
   const { data: notes } = useApi<any[]>(`/patients/${pid}/notes`);
   const [modal, setModal] = useState<MeasureType | null>(null);
   const toast = useToast();
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("saisie")) setModal("glycemies"); }, []); // raccourci PWA
 
   if (loading && !s) return <div className="space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-48" /><div className="grid gap-4 sm:grid-cols-3"><Skeleton className="h-36" /><Skeleton className="h-36" /><Skeleton className="h-36" /></div></div>;
   if (!s) return null;

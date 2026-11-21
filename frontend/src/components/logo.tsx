@@ -1,4 +1,4 @@
-import { cx } from "./ui";
+import cx from "clsx";
 
 /** Goutte stylisée + battement : identité DiabCare 221 */
 export function LogoMark({ className }: { className?: string }) {
