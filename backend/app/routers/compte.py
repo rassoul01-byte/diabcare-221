@@ -84,7 +84,7 @@ def revoquer(request: Request, db: DB, user: User):
     return {"revoquees": n}
 
 
-@router.post("/pro/justificatif", summary="AUT-07 Déposer son justificatif (PDF, JPG, PNG ≤ 5 Mo)")
+@router.post("/pro/justificatif", summary="AUT-07 Déposer son justificatif (PDF, JPG, PNG ≤ 4 Mo)")
 async def deposer_justificatif(db: DB, user: User, fichier: UploadFile = File(...)):
     if not user.is_pro:
         raise Forbidden("Réservé aux professionnels")
@@ -96,11 +96,14 @@ async def deposer_justificatif(db: DB, user: User, fichier: UploadFile = File(..
         raise AppError(415, "UNSUPPORTED", "Format accepté : PDF, JPG ou PNG")
     ancien = one(db, "SELECT justificatif_fichier FROM professionnel_sante WHERE id_professionnel=:u", u=user.id)
     nom = f"{uuid.uuid4().hex}.{kind[0]}"
-    (upload_root() / nom).write_bytes(data)
+    # stocké en base : fonctionne aussi sur les hébergements sans disque persistant
+    run(db, """INSERT INTO justificatif_fichier (id_professionnel, contenu, taille) VALUES (:u, :c, :n)
+               ON CONFLICT (id_professionnel) DO UPDATE SET contenu=EXCLUDED.contenu, taille=EXCLUDED.taille, cree_le=now()""",
+        u=user.id, c=data, n=len(data))
     run(db, """UPDATE professionnel_sante SET justificatif_fichier=:f, justificatif_type=:t, justificatif_depose_le=now(), motif_refus=NULL
                WHERE id_professionnel=:u""", f=nom, t=kind[1], u=user.id)
     if ancien and ancien["justificatif_fichier"]:
-        (upload_root() / ancien["justificatif_fichier"]).unlink(missing_ok=True)
+        (upload_root() / ancien["justificatif_fichier"]).unlink(missing_ok=True)  # ancien stockage sur disque
     audit(db, "JUSTIFICATIF_DEPOSE", user_id=user.id, entite="professionnel_sante", id_entite=user.id,
           details={"type": kind[1], "taille": len(data)}, ip=user.ip)
     return {"message": "Justificatif reçu : un administrateur va vérifier votre compte.", "type": kind[1]}

@@ -58,7 +58,13 @@ def _smtp_send(adresse: str, sujet: str, corps: str) -> None:
     msg.add_alternative(_email_html(sujet, corps), subtype="html")
     try:
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as s:
-            s.starttls()
+            s.ehlo()
+            if s.has_extn("starttls"):
+                s.starttls()
+                s.ehlo()
+            elif settings.smtp_host not in ("localhost", "127.0.0.1"):
+                # jamais d'identifiants ni de codes en clair sur Internet
+                raise RuntimeError(f"Le serveur SMTP {settings.smtp_host} ne propose pas STARTTLS")
             if settings.smtp_user:
                 s.login(settings.smtp_user, settings.smtp_password)
             s.send_message(msg)

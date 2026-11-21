@@ -1,151 +1,181 @@
-# Déploiement de DiabCare 221 (phase de test avec des professionnels)
+# Déploiement de DiabCare 221 — phase de test
 
-Ce guide met l'application en ligne sur un serveur, en HTTPS, avec envoi réel des codes par e-mail
-et sauvegarde quotidienne de la base. Compter environ 45 minutes la première fois.
+Mise en ligne **gratuite**, sans serveur à administrer, en HTTPS, avec envoi réel des codes par e-mail.
+Compter environ 45 minutes la première fois. Tout se fait depuis le navigateur.
 
 ```
-Internet ──HTTPS──► Caddy (80/443, certificat automatique)
-                      └─► web (Next.js) ──► api (FastAPI) ──► db (PostgreSQL 16)
-                                             worker (tâches planifiées)   backup (sauvegarde quotidienne)
+Navigateur ──HTTPS──► Vercel (interface Next.js)  ──/api──►  Render (API FastAPI + tâches planifiées)
+                       diabcare221.vercel.app                      │            │
+                                                                   ▼            ▼
+                                                              Neon (PostgreSQL)  Brevo (e-mails)
 ```
-Seul Caddy est exposé ; la base, l'API et l'interface ne sont joignables que sur le réseau interne Docker.
+
+| Service | Rôle | Offre |
+|---|---|---|
+| **Neon** | Base de données PostgreSQL | Gratuite |
+| **Render** | API + rappels, escalade des alertes | Gratuite (s'endort sans visite, voir étape 6) |
+| **Vercel** | Interface web, adresse `xxx.vercel.app` en HTTPS | Gratuite |
+| **Brevo** | Envoi des codes et notifications par e-mail | Gratuite (300 e-mails / jour) |
+
+> **Administrateur principal : Seydina.** Chaque nouveau compte patient doit être validé par lui avant de pouvoir
+> se connecter ; chaque soignant doit être validé (justificatif) avant d'accéder à un patient. Il reçoit un e-mail
+> à chaque nouvelle demande.
+
+Créez les quatre comptes avec **« Continuer avec GitHub »** (compte `rassoul01-byte`) : c'est plus simple.
 
 ---
 
-## 1. Ce qu'il faut avant de commencer
+## Étape 1 — Base de données (Neon)
 
-| Élément | Recommandation | Coût indicatif |
-|---|---|---|
-| Serveur VPS | Ubuntu 24.04, **2 vCPU, 4 Go de RAM**, 40 Go de disque (Hetzner CX22, DigitalOcean, OVH…) | 5 à 10 € / mois |
-| Envoi d'e-mails | Compte **Brevo** (gratuit jusqu'à 300 e-mails / jour) | 0 € |
-| Nom de domaine | Facultatif au début : l'adresse `<IP>.sslip.io` fonctionne en HTTPS | ~10 € / an plus tard |
+1. neon.tech → **Sign up** avec GitHub.
+2. **Create project** : nom `diabcare221`, version PostgreSQL **16**, région **Europe (Frankfurt)**.
+3. Sur la page du projet, cliquez **Connect**. Dans la fenêtre :
+   - **décochez « Connection pooling »** (important : l'API a besoin d'une connexion directe) ;
+   - copiez la chaîne qui commence par `postgresql://…neon.tech/neondb?sslmode=require…`.
 
-> 2 Go de RAM ne suffisent pas pour construire l'interface : prendre 4 Go.
+Gardez-la de côté : c'est **l'URL de la base**. Les tables sont créées automatiquement au premier démarrage de l'API.
 
-## 2. Préparer Brevo (envoi des codes)
+## Étape 2 — E-mails (Brevo)
 
-1. Créer un compte sur brevo.com.
-2. **Expéditeurs, domaines & IP dédiées → Expéditeurs → Ajouter un expéditeur** : saisir l'adresse qui enverra
-   les e-mails (ex. `diabcare221@gmail.com`) et cliquer sur le lien de vérification reçu.
-3. **SMTP & API → onglet SMTP** : noter l'**identifiant** (`xxxx@smtp-brevo.com`) et générer une **clé SMTP**.
+1. brevo.com → créer un compte gratuit.
+2. **Expéditeurs, domaines & IP dédiées → Expéditeurs → Ajouter un expéditeur** : l'adresse qui enverra les e-mails
+   (ex. l'adresse Gmail de Seydina). Cliquez sur le lien de vérification reçu dans cette boîte.
+3. **SMTP & API → onglet SMTP** : notez **l'identifiant SMTP** (`xxxx@smtp-brevo.com`) et cliquez
+   **Générer une nouvelle clé SMTP** (copiez-la tout de suite, elle ne sera plus affichée).
 
-Garder ces trois informations : adresse d'expéditeur, identifiant, clé SMTP.
+## Étape 3 — API (Render)
 
-## 3. Installer le serveur
+1. render.com → **Sign up** avec GitHub, autorisez l'accès au dépôt `diabcare-221`.
+2. **New + → Blueprint** → choisissez le dépôt `rassoul01-byte/diabcare-221` → **Connect**.
+   Render lit le fichier `render.yaml` et prépare le service `diabcare-api`.
+3. Il demande les valeurs suivantes :
 
-Se connecter au serveur (l'hébergeur fournit l'IP et le mot de passe ou la clé SSH) :
+| Variable | Valeur |
+|---|---|
+| `DIABCARE_DATABASE_URL` | l'URL Neon de l'étape 1 |
+| `DIABCARE_PUBLIC_URL` | `https://diabcare221.vercel.app` (adresse Vercel prévue à l'étape 4 ; à corriger plus tard si elle diffère) |
+| `DIABCARE_CORS_ORIGINS` | `["https://diabcare221.vercel.app"]` |
+| `DIABCARE_SMTP_USER` | identifiant SMTP Brevo |
+| `DIABCARE_SMTP_PASSWORD` | clé SMTP Brevo |
+| `DIABCARE_SMTP_FROM` | `DiabCare 221 <adresse-verifiee-dans-brevo@gmail.com>` |
+
+Les secrets (`DIABCARE_JWT_SECRET`, etc.) sont générés automatiquement par Render.
+
+4. **Apply**. Le premier déploiement prend 3 à 5 minutes. Quand le statut est **Live**, notez l'adresse du service,
+   par exemple `https://diabcare-api.onrender.com`. Vérification : ouvrez
+   `https://diabcare-api.onrender.com/api/health` → `{"status":"ok",…}`.
+
+## Étape 4 — Interface (Vercel)
+
+1. vercel.com → **Sign up** avec GitHub.
+2. **Add New… → Project** → importez `rassoul01-byte/diabcare-221`.
+3. Réglages :
+   - **Project Name** : `diabcare221` (donne l'adresse `diabcare221.vercel.app`) ;
+   - **Root Directory** : cliquez **Edit** et choisissez **`frontend`** ;
+   - **Environment Variables** : `API_URL` = l'adresse Render de l'étape 3 (sans `/` final).
+4. **Deploy** (2 à 3 minutes). L'application est en ligne sur `https://diabcare221.vercel.app`.
+
+> Si Vercel attribue une autre adresse, reportez-la dans Render (`DIABCARE_PUBLIC_URL` et `DIABCARE_CORS_ORIGINS`,
+> onglet **Environment**, puis **Save** : Render redémarre seul).
+
+## Étape 5 — Créer le compte administrateur de Seydina
+
+Dans Render, ouvrez le service **diabcare-api → Shell**, puis tapez (avec l'adresse e-mail de Seydina) :
 ```bash
-ssh root@IP_DU_SERVEUR
-```
-
-Installer Docker et ouvrir uniquement les ports nécessaires :
-```bash
-curl -fsSL https://get.docker.com | sh
-ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
-```
-
-Récupérer le projet :
-```bash
-git clone https://github.com/rassoul01-byte/diabcare-221.git
-cd diabcare-221
-```
-
-## 4. Configurer
-
-```bash
-bash deploy/init-env.sh
-```
-Le script propose l'adresse `xx-xx-xx-xx.sslip.io` (Entrée pour l'accepter), demande les informations Brevo,
-puis crée le fichier `.env` avec des secrets aléatoires (mot de passe de la base, clé des jetons).
-Ce fichier reste sur le serveur : ne jamais le commiter ni l'envoyer.
-
-## 5. Lancer
-
-```bash
-docker compose -f docker-compose.prod.yml up -d --build
-```
-La première construction prend 5 à 10 minutes. Vérifier que tout tourne :
-```bash
-docker compose -f docker-compose.prod.yml ps
-```
-Tous les services doivent être `running` (et `healthy` pour `db` et `api`).
-
-## 6. Créer le compte administrateur
-
-**Ne jamais lancer `seed_demo` en production** (il efface la base ; il est d'ailleurs bloqué).
-```bash
-docker compose -f docker-compose.prod.yml exec api python -m scripts.create_admin votre.email@exemple.com
+python -m scripts.create_admin seydina@exemple.com
 ```
 Le mot de passe est demandé deux fois (10 caractères minimum, au moins une lettre et un chiffre).
-À la connexion, un code à usage unique est envoyé par e-mail à cette adresse.
 
-Ouvrir ensuite **https://VOTRE-DOMAINE** (affiché à la fin de l'étape 4).
+> Si l'onglet **Shell** n'est pas disponible sur l'offre gratuite, lancez la même commande depuis un ordinateur
+> qui a le projet, en pointant vers Neon :
+> ```powershell
+> cd backend
+> $env:DIABCARE_DATABASE_URL = "URL-NEON-DE-L-ETAPE-1"
+> .venv\Scripts\python -m scripts.create_admin seydina@exemple.com
+> ```
 
-## 7. Faire tester par des professionnels
+Connexion sur `https://diabcare221.vercel.app/connexion` : mot de passe, puis code à usage unique reçu par e-mail.
 
-1. Le professionnel s'inscrit via **« Je suis soignant »** (ou `https://VOTRE-DOMAINE/inscription?role=pro`),
-   confirme son e-mail avec le code reçu et dépose son justificatif (carte de l'Ordre, PDF/JPG/PNG).
-2. L'administrateur le valide dans **Administration → Comptes**. Il peut alors prescrire, suivre des patients
-   et recevoir les alertes.
-3. Les patients s'inscrivent depuis la page d'accueil, puis invitent leur soignant (ou l'inverse).
+**Ne jamais lancer `seed_demo` sur Neon** : il efface toute la base (il est bloqué en production).
 
-Points à connaître pendant le pilote :
-- **Les SMS ne sont pas encore branchés** : les codes partent par e-mail. Les testeurs doivent donc
-  s'inscrire avec une adresse e-mail. La saisie de mesures par SMS sera active une fois une passerelle
-  (Orange SMS API, etc.) reliée à `send_sms` dans `backend/app/services/notifications.py`.
-- Les seuils d'alerte sont des valeurs de départ : les faire relire et valider par un médecin dans
-  **Administration → Règles** (la validation est tracée).
-- Le modèle IA est entraîné sur des données synthétiques : le présenter comme une démonstration.
+## Étape 6 — Garder l'API éveillée (gratuit)
+
+Sur l'offre gratuite, Render endort l'API après 15 minutes sans visite : la première page met alors ~50 s à
+s'afficher et les rappels de prise ne partent pas. Le dépôt contient une tâche GitHub qui l'appelle toutes les
+10 minutes ; il suffit de l'activer :
+
+GitHub → dépôt `diabcare-221` → **Settings → Secrets and variables → Actions → onglet Variables → New repository variable**
+- Name : `RENDER_API_URL`
+- Value : l'adresse Render (ex. `https://diabcare-api.onrender.com`)
+
+Vérification : onglet **Actions → « Maintien en éveil de l'API » → Run workflow** → coche verte.
+(Pour un usage régulier, l'offre Render « Starter » à 7 $/mois supprime la mise en veille.)
+
+---
+
+## Faire tester par des professionnels
+
+1. **Le soignant** s'inscrit via « Je suis soignant », saisit le code reçu par e-mail, dépose son justificatif
+   (carte de l'Ordre, PDF/JPG/PNG, 4 Mo max).
+2. **Seydina** reçoit un e-mail, ouvre **Administration → Comptes → À valider**, consulte le justificatif et clique
+   **Valider** (ou **Refuser** avec un motif).
+3. **Le patient** s'inscrit depuis l'accueil et saisit son code : il voit « Compte en attente de validation ».
+   Seydina le valide (**Valider le compte**) ; le patient reçoit un e-mail et peut se connecter.
+4. Le patient invite son soignant (ou l'inverse) et choisit ce qu'il partage.
+
+À savoir pendant le pilote :
+- **Pas encore de SMS** : les codes partent par e-mail, donc les testeurs s'inscrivent **avec une adresse e-mail**.
+- Les seuils d'alerte sont des valeurs de départ : à faire relire par un médecin dans **Administration → Règles**.
+- Le modèle IA est entraîné sur des données synthétiques : à présenter comme une démonstration.
+- Les justificatifs sont stockés dans la base (Neon), pas sur le disque de Render.
 
 ### Données de santé : précaution indispensable
-Tant que les formalités ne sont pas faites, **utiliser des patients fictifs ou des volontaires informés**
-(consentement écrit, finalité de test expliquée). Avant tout usage avec de vrais patients :
-déclaration / autorisation auprès de la **CDP** (Commission de protection des données personnelles,
-loi n° 2008-12), choix d'un hébergement adapté aux données de santé (et encadrement du transfert si le
-serveur est hors du Sénégal), politique de confidentialité et conditions d'utilisation affichées.
-Faire valider ces points par un juriste.
+Pendant la phase de test, **utiliser des patients fictifs ou des volontaires informés** (consentement écrit,
+finalité de test expliquée). Avant tout usage avec de vrais patients : déclaration / autorisation auprès de la
+**CDP** (loi n° 2008-12), hébergement adapté aux données de santé (Neon, Render et Vercel sont hors du Sénégal :
+encadrer le transfert), politique de confidentialité affichée. Faire valider ces points par un juriste.
 
-## 8. Mettre à jour l'application
+## Mises à jour
 
-```bash
-cd ~/diabcare-221
-git pull
-docker compose -f docker-compose.prod.yml up -d --build
-```
-Les migrations de la base s'appliquent automatiquement au démarrage de l'API ; les données sont conservées.
+Chaque `git push` sur `main` redéploie automatiquement Render **et** Vercel. Les migrations de la base
+s'appliquent seules au démarrage de l'API ; les données sont conservées.
 
-## 9. Sauvegardes
+## Sauvegardes
 
-Une sauvegarde est faite chaque jour dans `~/diabcare-221/backups/` (14 dernières conservées).
-**Copier régulièrement ces fichiers hors du serveur**, par exemple depuis votre ordinateur :
-```bash
-scp root@IP_DU_SERVEUR:~/diabcare-221/backups/*.dump .
+Neon conserve un historique de la base (restauration à un instant donné, 24 h sur l'offre gratuite) :
+**Neon → Branches → Restore**. Pour une copie complète en local (outil `pg_dump` de PostgreSQL 16) :
+```powershell
+pg_dump "URL-NEON" -Fc -f diabcare-sauvegarde.dump
 ```
 
-Restaurer une sauvegarde (remplace les données actuelles) :
-```bash
-docker compose -f docker-compose.prod.yml exec -T db pg_restore -U diabcare -d diabcare --clean --if-exists < backups/diabcare-AAAA-MM-JJ.dump
-```
+## Plus tard : nom de domaine
 
-Les justificatifs déposés sont dans le volume Docker `uploads` ; pour les sauvegarder :
-```bash
-docker run --rm -v diabcare-221_uploads:/u -v "$PWD/backups":/b alpine tar czf /b/uploads-$(date +%F).tgz -C /u .
-```
+Vercel → projet → **Settings → Domains → Add** (ex. `diabcare221.sn`), suivre les indications DNS ; puis mettre à
+jour `DIABCARE_PUBLIC_URL` et `DIABCARE_CORS_ORIGINS` dans Render, et authentifier le domaine dans Brevo (SPF/DKIM)
+pour que les e-mails n'arrivent pas en spam.
 
-## 10. Passer à un vrai nom de domaine
+## Dépannage
 
-1. Chez le registraire, créer un enregistrement **A** `diabcare221.sn` (ou `app.…`) vers l'IP du serveur.
-2. Dans `.env`, remplacer `DOMAIN=…sslip.io` par le domaine.
-3. `docker compose -f docker-compose.prod.yml up -d` — Caddy obtient le nouveau certificat tout seul.
-4. Dans Brevo, authentifier le domaine (SPF / DKIM) pour que les e-mails n'arrivent pas en spam.
-
-## 11. Dépannage
-
-| Symptôme | Commande / solution |
+| Symptôme | Où regarder / solution |
 |---|---|
-| Voir les erreurs de l'API | `docker compose -f docker-compose.prod.yml logs -f api` |
-| Les codes n'arrivent pas | `logs api \| grep EMAIL` : « échec » = identifiants Brevo ou expéditeur non vérifié ; vérifier aussi les spams |
-| Pas de certificat HTTPS | `logs caddy` ; les ports 80 et 443 doivent être ouverts chez l'hébergeur et dans `ufw` |
-| L'API refuse de démarrer | un secret de `.env` est vide ou trop court (message explicite dans `logs api`) |
-| Redémarrer un service | `docker compose -f docker-compose.prod.yml restart api` |
-| Compte admin verrouillé ou mot de passe perdu | relancer `scripts.create_admin` avec la même adresse |
+| Les codes n'arrivent pas | Render → **Logs**, chercher `EMAIL` : « échec » = identifiants Brevo faux ou expéditeur non vérifié. Vérifier les spams. |
+| Page blanche ou « erreur réseau » à la connexion | `API_URL` dans Vercel (adresse Render exacte, sans `/` final), puis **Redeploy** |
+| Première page très lente | l'API se réveille (étape 6 non activée) |
+| L'API ne démarre pas sur Render | Logs : URL Neon incorrecte, ou URL « pooler » (décocher *Connection pooling*) |
+| « Compte en attente de validation » | normal : Seydina doit valider le compte dans l'administration |
+| Mot de passe admin perdu / compte verrouillé | relancer `scripts.create_admin` avec la même adresse |
+
+---
+
+## Annexe — Hébergement sur un serveur (VPS)
+
+Pour passer plus tard sur un serveur à soi (Ubuntu, 4 Go de RAM), le dépôt contient une configuration complète
+testée : `docker-compose.prod.yml` (HTTPS automatique avec Caddy, sauvegarde quotidienne).
+```bash
+curl -fsSL https://get.docker.com | sh
+git clone https://github.com/rassoul01-byte/diabcare-221.git && cd diabcare-221
+bash deploy/init-env.sh                                   # domaine (ou IP.sslip.io), Brevo, secrets aléatoires
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml exec api python -m scripts.create_admin seydina@exemple.com
+```
+Sauvegardes dans `./backups` (14 jours). Mise à jour : `git pull` puis la commande `up -d --build`.

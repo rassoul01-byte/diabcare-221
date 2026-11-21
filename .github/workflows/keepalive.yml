@@ -1,0 +1,19 @@
+# Garde l'API Render (offre gratuite) éveillée : sans visite pendant 15 min elle s'endort,
+# et les rappels de prise / l'escalade des alertes ne tournent plus.
+# À activer : GitHub > Settings > Secrets and variables > Actions > Variables > New variable
+#   Nom : RENDER_API_URL   Valeur : https://diabcare-api.onrender.com
+name: Maintien en éveil de l'API
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: ${{ vars.RENDER_API_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Appel de /api/health
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 60 "${{ vars.RENDER_API_URL }}/api/health"

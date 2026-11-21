@@ -8,7 +8,7 @@ rendez-vous, consentements, IA explicable — utilisable hors-ligne et par SMS.
 
 ## Sommaire
 - [Revue du cahier des charges](docs/REVUE_CAHIER_DES_CHARGES.md) — 40 corrections intégrées
-- [Déploiement en production](docs/DEPLOIEMENT.md) — serveur VPS, HTTPS automatique, e-mails Brevo, sauvegardes
+- [Déploiement](docs/DEPLOIEMENT.md) — Vercel + Render + Neon + Brevo (gratuit), ou serveur VPS
 - [Architecture](#architecture) · [Démarrage](#démarrage) · [Tests](#tests) · [Couverture fonctionnelle](#couverture-fonctionnelle) · [Sécurité](#sécurité)
 
 ## Architecture
@@ -81,7 +81,7 @@ curl -X POST localhost:8000/api/v1/sms/inbound -H "X-SMS-Secret: dev-sms-secret"
 
 ## Tests
 ```bash
-cd backend && python -m pytest          # 92 tests : contraintes SQL, auth, accès, alertes, soins, IA, SMS, admin, tâches
+cd backend && python -m pytest          # 95 tests : contraintes SQL, auth, accès, alertes, soins, IA, SMS, admin, validation des comptes, tâches
 cd frontend && npm run typecheck && npm run build
 ```
 La CI GitHub Actions (`.github/workflows/ci.yml`) exécute les deux suites et construit les images Docker.
@@ -109,7 +109,7 @@ La CI GitHub Actions (`.github/workflows/ci.yml`) exécute les deux suites et co
 ## Sécurité
 - Argon2id, OTP hachés (HMAC), verrouillage 15 min après 5 échecs, anti-énumération.
 - Double authentification obligatoire pour les administrateurs ; un administrateur ne voit jamais de données médicales et ne connaît jamais le mot de passe d'un utilisateur (réinitialisation par code).
-- Justificatifs professionnels : type vérifié sur le contenu (PDF/JPG/PNG), 5 Mo max, stockés hors racine web, consultation auditée.
+- Justificatifs professionnels : type vérifié sur le contenu (PDF/JPG/PNG), 4 Mo max, stockés en base (table séparée), consultation auditée.
 - Refresh token rotatif ; réutilisation détectée → révocation de toutes les sessions.
 - Contrôle d'accès à trois niveaux (rôle, suivi actif, consentement par portée) ; tout refus est journalisé.
 - Journal d'audit en ajout seul (trigger : `UPDATE`, `DELETE`, `TRUNCATE` interdits) ; aucun compte n'est supprimé physiquement (anonymisation).

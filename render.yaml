@@ -1,0 +1,46 @@
+# Render « Blueprint » : API DiabCare 221 (FastAPI + tâches planifiées dans le même processus).
+# Render > New > Blueprint > choisir ce dépôt. Les valeurs « sync: false » sont demandées à la création.
+# Base de données : Neon (gratuit), URL collée dans DIABCARE_DATABASE_URL.
+services:
+  - type: web
+    name: diabcare-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # une seule instance / un seul worker : le planificateur (rappels, escalade) ne doit tourner qu'une fois
+    startCommand: python -m app.db.migrate && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: TZ
+        value: Africa/Dakar
+      - key: FORWARDED_ALLOW_IPS   # lu par uvicorn : faire confiance au proxy de Render pour l'IP du client
+        value: "*"
+      - key: DIABCARE_ENV
+        value: prod
+      - key: DIABCARE_SCHEDULER_ENABLED
+        value: "true"
+      - key: DIABCARE_JWT_SECRET
+        generateValue: true
+      - key: DIABCARE_SMS_GATEWAY_SECRET
+        generateValue: true
+      - key: DIABCARE_DATABASE_URL
+        sync: false   # URL Neon (connexion directe, sans « -pooler »)
+      - key: DIABCARE_PUBLIC_URL
+        sync: false   # ex. https://diabcare221.vercel.app
+      - key: DIABCARE_CORS_ORIGINS
+        sync: false   # ex. ["https://diabcare221.vercel.app"]
+      - key: DIABCARE_SMTP_HOST
+        value: smtp-relay.brevo.com
+      - key: DIABCARE_SMTP_PORT
+        value: "587"
+      - key: DIABCARE_SMTP_USER
+        sync: false
+      - key: DIABCARE_SMTP_PASSWORD
+        sync: false
+      - key: DIABCARE_SMTP_FROM
+        sync: false   # ex. DiabCare 221 <adresse-verifiee-dans-brevo@exemple.com>

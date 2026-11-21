@@ -8,7 +8,8 @@ from sqlalchemy import Connection, create_engine, text
 
 from app.core.config import settings
 
-engine = create_engine(settings.database_url, pool_pre_ping=True, pool_size=10, max_overflow=20, future=True)
+# pool_recycle : les bases serverless (Neon) ferment les connexions inactives
+engine = create_engine(settings.database_url, pool_pre_ping=True, pool_recycle=280, pool_size=5, max_overflow=10, future=True)
 
 
 def get_db() -> Iterator[Connection]:

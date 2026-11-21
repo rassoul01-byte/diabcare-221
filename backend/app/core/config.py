@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,9 +25,11 @@ class Settings(BaseSettings):
     prise_oubli_heures: int = 6
     escalade_minutes: int = 15
     scheduler_enabled: bool = True
+    # chaque nouveau compte patient doit être validé par un administrateur avant la première connexion
+    validation_comptes: bool = True
     admin_mfa: bool = True                 # code à usage unique exigé à la connexion des administrateurs
     upload_dir: str = "uploads"            # justificatifs (hors racine web, servis aux seuls admins)
-    upload_max_mo: int = 5
+    upload_max_mo: int = 4                 # < 4,5 Mo : limite des requêtes relayées par Vercel
     # En dev, les OTP sont renvoyés dans la réponse pour faciliter les tests (jamais en prod)
     expose_otp: bool = True
     # Adresse publique de l'application (liens dans les e-mails)
@@ -37,6 +40,15 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "DiabCare 221 <no-reply@diabcare221.sn>"
+
+    @field_validator("database_url")
+    @classmethod
+    def _driver_psycopg(cls, v: str) -> str:
+        # Neon, Render, Supabase… fournissent « postgres:// » ou « postgresql:// » : on impose le pilote psycopg 3
+        for prefixe in ("postgres://", "postgresql://"):
+            if v.startswith(prefixe):
+                return "postgresql+psycopg://" + v[len(prefixe):]
+        return v
 
 
 settings = Settings()

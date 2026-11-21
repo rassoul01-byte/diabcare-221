@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const API = process.env.API_URL || "http://127.0.0.1:8000";
+// Sur Vercel, l'adresse de l'API (Render) est obligatoire : sans elle, toutes les requêtes échoueraient
+if (process.env.VERCEL && !process.env.API_URL) {
+  throw new Error("Variable API_URL manquante : renseignez l'adresse de l'API Render dans Vercel (Settings > Environment Variables).");
+}
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,

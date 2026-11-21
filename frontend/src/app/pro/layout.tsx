@@ -24,7 +24,7 @@ function EnAttente() {
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   async function send(f: File) {
-    if (f.size > 5 * 1024 * 1024) return toast("error", "Fichier trop volumineux (5 Mo maximum)");
+    if (f.size > 4 * 1024 * 1024) return toast("error", "Fichier trop volumineux (4 Mo maximum)");
     setBusy(true);
     try {
       const fd = new FormData();
@@ -44,7 +44,7 @@ function EnAttente() {
         {data?.justificatif_depose_le ? (
           <p className="flex items-center justify-center gap-2 text-sm text-ink-700"><CheckCircle2 className="h-5 w-5 text-brand-600" />Justificatif reçu {relative(data.justificatif_depose_le)} <Badge tone="gray">{data.justificatif_type?.split("/")[1]?.toUpperCase()}</Badge></p>
         ) : <p className="flex items-center justify-center gap-2 text-sm text-ink-500"><XCircle className="h-5 w-5 text-amber-500" />Aucun justificatif déposé</p>}
-        <p className="mt-2 text-xs text-ink-400">Carte professionnelle ou attestation d'inscription à l'Ordre · PDF, JPG ou PNG · 5 Mo max.</p>
+        <p className="mt-2 text-xs text-ink-400">Carte professionnelle ou attestation d'inscription à l'Ordre · PDF, JPG ou PNG · 4 Mo max.</p>
         <input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="hidden" onChange={(e) => e.target.files?.[0] && send(e.target.files[0])} />
         <Button className="mt-4" loading={busy} onClick={() => input.current?.click()} icon={<FileUp className="h-4 w-4" />}>{data?.justificatif_depose_le ? "Remplacer le justificatif" : "Déposer mon justificatif"}</Button>
       </div>

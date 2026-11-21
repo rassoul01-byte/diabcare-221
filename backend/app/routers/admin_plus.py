@@ -3,11 +3,12 @@ notifications en échec, exécution de tâches, simulation et validation médica
 import csv
 import io
 from datetime import date
+from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 from pydantic import BaseModel, EmailStr, Field
 
 from app.core.audit import audit
@@ -76,12 +77,17 @@ def justificatif(user_id: UUID, db: DB, admin: Admin):
     ps = one(db, "SELECT justificatif_fichier, justificatif_type, numero_ordre FROM professionnel_sante WHERE id_professionnel=:u", u=user_id)
     if not ps or not ps["justificatif_fichier"]:
         raise NotFound("Justificatif")
-    path = upload_root() / ps["justificatif_fichier"]
-    if not path.is_file():
-        raise NotFound("Fichier")
+    ext = Path(ps["justificatif_fichier"]).suffix
+    nom = f"justificatif-{ps['numero_ordre']}{ext}"
+    contenu = scalar(db, "SELECT contenu FROM justificatif_fichier WHERE id_professionnel=:u", u=user_id)
+    if contenu is None:  # fichiers déposés avant le stockage en base
+        path = upload_root() / ps["justificatif_fichier"]
+        if not path.is_file():
+            raise NotFound("Fichier")
+        contenu = path.read_bytes()
     audit(db, "ADMIN_LECTURE_JUSTIFICATIF", user_id=admin.id, entite="professionnel_sante", id_entite=user_id, ip=admin.ip)
-    return FileResponse(path, media_type=ps["justificatif_type"], filename=f"justificatif-{ps['numero_ordre']}{path.suffix}",
-                        content_disposition_type="inline")
+    return Response(content=bytes(contenu), media_type=ps["justificatif_type"],
+                    headers={"Content-Disposition": f'inline; filename="{nom}"'})
 
 
 @router.post("/administrateurs", status_code=201, summary="AUT-06 Créer un compte administrateur (invitation)")
