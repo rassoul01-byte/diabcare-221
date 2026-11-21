@@ -59,10 +59,18 @@ def new_admin() -> tuple[str, str]:
     return str(uid), email
 
 
+def admin_login(client: TestClient, email: str) -> dict:
+    """Connexion administrateur en deux étapes (mot de passe puis code à usage unique)."""
+    r = client.post("/api/v1/auth/login", json={"identifiant": email, "mot_de_passe": PWD}).json()
+    assert r.get("mfa_requis") is True, r
+    t = client.post("/api/v1/auth/login/mfa", json={"identifiant": email, "code": r["dev_otp"]})
+    assert t.status_code == 200, t.text
+    return t.json()
+
+
 def admin_headers(client: TestClient) -> dict:
     _, email = new_admin()
-    r = client.post("/api/v1/auth/login", json={"identifiant": email, "mot_de_passe": PWD})
-    return auth(r.json())
+    return auth(admin_login(client, email))
 
 
 def link(client: TestClient, patient_h: dict, pro_id: str, pro_h: dict, portees=("GLYCEMIE",)) -> str:

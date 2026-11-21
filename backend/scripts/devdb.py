@@ -33,7 +33,7 @@ def start() -> None:
         log = DATA / "server.log"
         subprocess.run(
             [str(BIN / "pg_ctl"), "-D", str(DATA), "-l", str(log), "-o", f"-p {PORT} -c listen_addresses=127.0.0.1", "-w", "start"],
-            check=True,
+            check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,  # ne retient aucun tube
         )
     for db in ("diabcare", "diabcare_test"):
         r = run("psql", "-h", "127.0.0.1", "-p", str(PORT), "-U", "postgres", "-tAc",

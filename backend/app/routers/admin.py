@@ -17,7 +17,7 @@ router = APIRouter(prefix="/admin", tags=["Administration"])
 
 
 class UserAction(BaseModel):
-    action: Literal["ACTIVER", "SUSPENDRE", "SUPPRIMER", "VALIDER_PRO", "REFUSER_PRO"]
+    action: Literal["ACTIVER", "SUSPENDRE", "SUPPRIMER", "VALIDER_PRO", "REFUSER_PRO", "DEVERROUILLER", "REVOQUER_SESSIONS", "REINITIALISER_MDP"]
     motif: str | None = Field(default=None, max_length=500)
 
 
@@ -71,7 +71,9 @@ def utilisateurs(db: DB, _: Admin, role: str | None = None, statut: str | None =
               LEFT JOIN professionnel_sante ps ON ps.id_professionnel=u.id_utilisateur"""
     items = all_(db, f"""SELECT u.id_utilisateur, u.email, u.telephone, u.role, u.statut, u.derniere_connexion, u.created_at,
                          coalesce(p.nom, ps.nom) AS nom, coalesce(p.prenom, ps.prenom) AS prenom, ps.categorie, ps.specialite,
-                         ps.numero_ordre, ps.structure, ps.justificatif_url, ps.valide
+                         ps.numero_ordre, ps.structure, ps.justificatif_url, ps.valide, ps.motif_refus,
+                         (ps.justificatif_fichier IS NOT NULL) AS a_justificatif, ps.justificatif_depose_le,
+                         (u.verrouille_jusqua > now()) AS verrouille
                          {base} WHERE {where} ORDER BY u.created_at DESC LIMIT :l OFFSET :o""", **params, l=taille, o=(page - 1) * taille)
     return {"items": items, "total": scalar(db, f"SELECT count(*) {base} WHERE {where}", **params), "page": page}
 
@@ -84,7 +86,17 @@ def agir_utilisateur(user_id: UUID, body: UserAction, db: DB, admin: Admin):
     if not u or u["statut"] == "SUPPRIME":
         raise NotFound("Utilisateur")
     avant = {"statut": u["statut"]}
-    if body.action == "ACTIVER":
+    if body.action == "DEVERROUILLER":
+        run(db, "UPDATE utilisateur SET tentatives_echec=0, verrouille_jusqua=NULL WHERE id_utilisateur=:u", u=user_id)
+    elif body.action == "REVOQUER_SESSIONS":
+        run(db, "UPDATE session_refresh SET revoque_le=now() WHERE id_utilisateur=:u AND revoque_le IS NULL", u=user_id)
+    elif body.action == "REINITIALISER_MDP":
+        # l'administrateur ne connaît jamais le mot de passe : un code de réinitialisation est envoyé à l'utilisateur
+        from app.routers.auth import _send_otp
+        if not (u["email"] or u["telephone"]):
+            raise Invalid("Aucun e-mail ni téléphone pour envoyer le code")
+        _send_otp(db, u, "REINITIALISATION")
+    elif body.action == "ACTIVER":
         run(db, "UPDATE utilisateur SET statut='ACTIF', tentatives_echec=0, verrouille_jusqua=NULL WHERE id_utilisateur=:u", u=user_id)
     elif body.action == "SUSPENDRE":
         run(db, "UPDATE utilisateur SET statut='SUSPENDU' WHERE id_utilisateur=:u", u=user_id)
@@ -96,6 +108,11 @@ def agir_utilisateur(user_id: UUID, body: UserAction, db: DB, admin: Admin):
         run(db, "UPDATE session_refresh SET revoque_le=now() WHERE id_utilisateur=:u AND revoque_le IS NULL", u=user_id)
         run(db, """UPDATE patient SET nom='Anonymisé', prenom='—', contact_urgence_nom=NULL, contact_urgence_tel=NULL WHERE id_patient=:u""", u=user_id)
         run(db, "UPDATE suivi_patient SET statut='TERMINE', date_fin=CURRENT_DATE WHERE (id_patient=:u OR id_professionnel=:u) AND statut IN ('ACTIF','EN_ATTENTE')", u=user_id)
+        f = one(db, "SELECT justificatif_fichier FROM professionnel_sante WHERE id_professionnel=:u", u=user_id)
+        if f and f["justificatif_fichier"]:
+            from app.routers.compte import upload_root
+            (upload_root() / f["justificatif_fichier"]).unlink(missing_ok=True)
+            run(db, "UPDATE professionnel_sante SET justificatif_fichier=NULL WHERE id_professionnel=:u", u=user_id)
     elif body.action in ("VALIDER_PRO", "REFUSER_PRO"):
         ps = one(db, "SELECT * FROM professionnel_sante WHERE id_professionnel=:u", u=user_id)
         if not ps:
@@ -103,10 +120,13 @@ def agir_utilisateur(user_id: UUID, body: UserAction, db: DB, admin: Admin):
         if body.action == "VALIDER_PRO":
             if u["statut"] != "ACTIF":
                 raise Conflict("Le professionnel doit d'abord vérifier son identité (OTP)")
-            run(db, "UPDATE professionnel_sante SET valide=true, valide_par=:a, valide_le=now() WHERE id_professionnel=:u", a=admin.id, u=user_id)
+            run(db, "UPDATE professionnel_sante SET valide=true, valide_par=:a, valide_le=now(), motif_refus=NULL WHERE id_professionnel=:u", a=admin.id, u=user_id)
             notify(db, user_id, "COMPTE", "Compte professionnel validé", "Vous pouvez désormais suivre vos patients.", lien="/pro")
         else:
-            run(db, "UPDATE professionnel_sante SET valide=false, valide_par=:a, valide_le=now() WHERE id_professionnel=:u", a=admin.id, u=user_id)
+            if not body.motif:
+                raise Invalid("Indiquez le motif du refus : il est communiqué au professionnel", "motif")
+            run(db, "UPDATE professionnel_sante SET valide=false, valide_par=:a, valide_le=now(), motif_refus=:m WHERE id_professionnel=:u",
+                a=admin.id, m=body.motif, u=user_id)
             notify(db, user_id, "COMPTE", "Validation refusée", body.motif or "Justificatif insuffisant : contactez l'administrateur.")
     audit(db, f"ADMIN_{body.action}", user_id=admin.id, entite="utilisateur", id_entite=user_id,
           details={"avant": avant, "motif": body.motif}, ip=admin.ip)
@@ -129,7 +149,7 @@ def creer_regle(body: RegleIn, db: DB, admin: Admin):
     r = one(db, """INSERT INTO regle_alerte (code, libelle, indicateur, operateur, seuil, seuil_secondaire, seuil_min, seuil_max, mode_evaluation,
                    utilise_cible_patient, nb_consecutif, fenetre_jours, gravite, message_modele, active, validee_medicalement)
                    VALUES (:code, :libelle, :indicateur, :operateur, :seuil, :seuil_secondaire, :seuil_min, :seuil_max, :mode_evaluation,
-                   :utilise_cible_patient, :nb_consecutif, :fenetre_jours, :gravite, :message_modele, :active, :validee_medicalement) RETURNING *""",
+                   :utilise_cible_patient, :nb_consecutif, :fenetre_jours, :gravite, :message_modele, :active, false) RETURNING *""",
             **body.model_dump())
     audit(db, "REGLE_CREATION", user_id=admin.id, entite="regle_alerte", id_entite=r["id_regle"], details={"apres": body.model_dump()}, ip=admin.ip)
     return r
@@ -142,12 +162,16 @@ def modifier_regle(regle_id: UUID, body: RegleIn, db: DB, admin: Admin):
         raise NotFound("Règle")
     seuils_changes = any(float(avant[k] or 0) != float(getattr(body, k) or 0) for k in ("seuil", "seuil_secondaire", "seuil_min", "seuil_max"))
     d = body.model_dump()
-    if seuils_changes and not body.validee_medicalement:
-        d["validee_medicalement"] = False  # RG-20 : tout nouveau seuil doit être revalidé
+    if seuils_changes and avant["validee_medicalement"]:
+        d["validee_medicalement"] = False  # RG-20 : tout nouveau seuil doit être revalidé (via /valider)
+    elif not seuils_changes:
+        d["validee_medicalement"] = avant["validee_medicalement"] and body.validee_medicalement
     r = one(db, """UPDATE regle_alerte SET code=:code, libelle=:libelle, indicateur=:indicateur, operateur=:operateur, seuil=:seuil,
                    seuil_secondaire=:seuil_secondaire, seuil_min=:seuil_min, seuil_max=:seuil_max, mode_evaluation=:mode_evaluation,
                    utilise_cible_patient=:utilise_cible_patient, nb_consecutif=:nb_consecutif, fenetre_jours=:fenetre_jours, gravite=:gravite,
-                   message_modele=:message_modele, active=:active, validee_medicalement=:validee_medicalement WHERE id_regle=:id RETURNING *""",
+                   message_modele=:message_modele, active=:active, validee_medicalement=:validee_medicalement,
+                   validee_par = CASE WHEN :validee_medicalement THEN validee_par END,
+                   validee_le = CASE WHEN :validee_medicalement THEN validee_le END WHERE id_regle=:id RETURNING *""",
             **d, id=regle_id)
     audit(db, "REGLE_MODIFICATION", user_id=admin.id, entite="regle_alerte", id_entite=regle_id, details={"avant": avant, "apres": d}, ip=admin.ip)
     return r

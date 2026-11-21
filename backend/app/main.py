@@ -14,7 +14,7 @@ from app.core.ratelimit import RateLimitMiddleware, SecurityHeadersMiddleware
 logging.basicConfig(level=logging.INFO, format='{"t":"%(asctime)s","lvl":"%(levelname)s","log":"%(name)s","msg":"%(message)s"}')
 
 ROUTERS = ["auth", "profils", "mesures", "suivis", "alertes", "notifications_api", "traitements", "rendez_vous",
-           "predictions", "sync_sms", "dossier", "admin", "pro"]
+           "predictions", "sync_sms", "dossier", "admin_plus", "admin", "pro", "compte"]
 
 
 @asynccontextmanager

@@ -237,9 +237,52 @@ def login(body: LoginIn, db: DB, request: Request, response: Response):
         raise AppError(403, "NOT_VERIFIED", "Compte non activé : saisissez le code reçu")
     if user["statut"] != "ACTIF":
         raise AppError(403, "SUSPENDED", "Compte suspendu : contactez l'administrateur")
-    run(db, "UPDATE utilisateur SET tentatives_echec=0, verrouille_jusqua=NULL, derniere_connexion=now() WHERE id_utilisateur=:u", u=user["id_utilisateur"])
-    audit(db, "CONNEXION", user_id=user["id_utilisateur"], entite="utilisateur", id_entite=user["id_utilisateur"], ip=ip)
+    run(db, "UPDATE utilisateur SET tentatives_echec=0, verrouille_jusqua=NULL WHERE id_utilisateur=:u", u=user["id_utilisateur"])
+    if user["role"] == "ADMIN" and settings.admin_mfa:
+        # double authentification : le mot de passe seul ne suffit pas pour un compte administrateur
+        code = _send_otp(db, user, "CONNEXION")
+        audit(db, "MFA_CODE_ENVOYE", user_id=user["id_utilisateur"], entite="utilisateur", id_entite=user["id_utilisateur"], ip=ip)
+        out = {"mfa_requis": True, "message": "Un code de connexion vous a été envoyé"}
+        if settings.expose_otp and settings.env != "prod":
+            out["dev_otp"] = code
+        return out
+    return _complete_login(db, user, request, response)
+
+
+def _complete_login(db, user: dict, request: Request, response: Response) -> dict:
+    run(db, "UPDATE utilisateur SET derniere_connexion=now() WHERE id_utilisateur=:u", u=user["id_utilisateur"])
+    audit(db, "CONNEXION", user_id=user["id_utilisateur"], entite="utilisateur", id_entite=user["id_utilisateur"], ip=client_ip(request))
     return _issue_tokens(db, user, request, response)
+
+
+@router.post("/login/mfa", summary="AUT-03 Second facteur (administrateurs)")
+def login_mfa(body: OtpIn, db: DB, request: Request, response: Response):
+    user = _find_user(db, body.identifiant)
+    if not user or user["statut"] != "ACTIF":
+        raise AppError(400, "OTP_INVALID", "Code invalide")
+    _check_otp(db, user, "CONNEXION", body.code)
+    return _complete_login(db, user, request, response)
+
+
+class PasswordChangeIn(BaseModel):
+    ancien_mot_de_passe: str
+    nouveau_mot_de_passe: str
+    _m = field_validator("nouveau_mot_de_passe")(classmethod(lambda cls, v: check_password(v)))
+
+
+@router.post("/password/change", summary="Changer son mot de passe (révoque les autres sessions)")
+def change_password(body: PasswordChangeIn, request: Request, db: DB, user: User):
+    u = one(db, "SELECT mot_de_passe_hash FROM utilisateur WHERE id_utilisateur=:u", u=user.id)
+    if not verify_password(body.ancien_mot_de_passe, u["mot_de_passe_hash"]):
+        raise AppError(400, "BAD_CREDENTIALS", "Mot de passe actuel incorrect")
+    if body.ancien_mot_de_passe == body.nouveau_mot_de_passe:
+        raise AppError(422, "INVALID", "Le nouveau mot de passe doit être différent de l'ancien")
+    run(db, "UPDATE utilisateur SET mot_de_passe_hash=:h WHERE id_utilisateur=:u", h=hash_password(body.nouveau_mot_de_passe), u=user.id)
+    cur = request.cookies.get(COOKIE)
+    run(db, "UPDATE session_refresh SET revoque_le=now() WHERE id_utilisateur=:u AND revoque_le IS NULL AND jeton_hash <> :h",
+        u=user.id, h=sha256(cur) if cur else "")
+    audit(db, "CHANGEMENT_MDP", user_id=user.id, entite="utilisateur", id_entite=user.id, ip=user.ip)
+    return {"message": "Mot de passe modifié. Vos autres appareils ont été déconnectés."}
 
 
 @router.post("/refresh", summary="Renouvellement (rotation du jeton)")
@@ -300,6 +343,7 @@ def reset(body: ResetIn, db: DB, request: Request):
 @router.get("/me", summary="Utilisateur connecté")
 def me(user: User, db: DB):
     base = {"id": user.id, "role": user.role, "email": user.email, "telephone": user.telephone}
+    base.update(one(db, "SELECT telephone_verifie, telephone_en_attente FROM utilisateur WHERE id_utilisateur=:u", u=user.id))
     if user.is_patient:
         p = one(db, "SELECT nom, prenom FROM patient WHERE id_patient=:u", u=user.id)
         base.update(profil_complet=p is not None, nom=p and p["nom"], prenom=p and p["prenom"])

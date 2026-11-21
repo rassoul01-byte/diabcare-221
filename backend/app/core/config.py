@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     prise_oubli_heures: int = 6
     escalade_minutes: int = 15
     scheduler_enabled: bool = True
+    admin_mfa: bool = True                 # code à usage unique exigé à la connexion des administrateurs
+    upload_dir: str = "uploads"            # justificatifs (hors racine web, servis aux seuls admins)
+    upload_max_mo: int = 5
     # En dev, les OTP sont renvoyés dans la réponse pour faciliter les tests (jamais en prod)
     expose_otp: bool = True
 

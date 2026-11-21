@@ -12,3 +12,4 @@ coverage/
 *.log
 frontend/out/
 backend/ml/artifacts/*.joblib
+uploads/
