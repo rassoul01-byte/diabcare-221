@@ -53,6 +53,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, [reload]);
 
+  // compteur de notifications : rafraîchi après chaque action et toutes les 60 s
+  useEffect(() => {
+    if (!me) return;
+    const h = () => reload();
+    window.addEventListener("diabcare:refresh", h);
+    const id = setInterval(h, 60_000);
+    return () => {
+      window.removeEventListener("diabcare:refresh", h);
+      clearInterval(id);
+    };
+  }, [me?.id, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const login = useCallback(
     async (t: { access_token: string }) => {
       setAccessToken(t.access_token);
