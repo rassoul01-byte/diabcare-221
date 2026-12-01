@@ -78,6 +78,35 @@ Les secrets (`DIABCARE_JWT_SECRET`, etc.) sont générés automatiquement par Re
 > Si Vercel attribue une autre adresse, reportez-la dans Render (`DIABCARE_PUBLIC_URL` et `DIABCARE_CORS_ORIGINS`,
 > onglet **Environment**, puis **Save** : Render redémarre seul).
 
+## Étape 4 bis — Interface sur Hostinger (au lieu de Vercel)
+
+L'hébergement web Hostinger fait tourner l'interface Next.js, **pas** l'API Python ni PostgreSQL :
+l'API reste sur Render et la base sur Neon (étapes 1 à 3). Il faut une offre **Business** ou **Cloud**
+(les offres Single/Premium n'acceptent pas les applications Node.js).
+
+1. hPanel (compte Hostinger) → **Sites web → Ajouter un site web → Node.js Web App**.
+2. **Importer depuis GitHub** → autoriser Hostinger → dépôt `rassoul01-byte/diabcare-221`, branche `main`.
+3. Paramètres de build (si Hostinger ne les détecte pas seul) :
+
+| Réglage | Valeur |
+|---|---|
+| Framework | Next.js |
+| Dossier racine (Root directory) | `frontend` |
+| Version de Node | 22 (20 minimum) |
+| Commande d'installation | `npm ci` |
+| Commande de build | `npm run build` |
+| Commande de démarrage | `npm start` |
+
+4. **Variables d'environnement** (avant le premier déploiement) :
+   - `API_URL` = l'adresse Render de l'étape 3, sans `/` final (ex. `https://diabcare-api.onrender.com`) ;
+   - `HOSTINGER` = `1` (fait échouer le build si `API_URL` manque, au lieu d'un site qui ne répond pas).
+5. **Déployer**. Hostinger donne une adresse provisoire (ou votre domaine) en HTTPS.
+6. Dans Render → `diabcare-api` → **Environment**, remplacer l'adresse Vercel par celle de Hostinger :
+   `DIABCARE_PUBLIC_URL` = `https://votre-domaine` et `DIABCARE_CORS_ORIGINS` = `["https://votre-domaine"]`, puis **Save**.
+
+`API_URL` est lue au moment du build : après l'avoir modifiée, relancer un déploiement dans hPanel.
+Chaque `git push` sur `main` redéploie l'interface automatiquement.
+
 ## Étape 5 — Créer le compte administrateur de Seydina
 
 Dans Render, ouvrez le service **diabcare-api → Shell**, puis tapez (avec l'adresse e-mail de Seydina) :
