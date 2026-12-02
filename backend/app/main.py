@@ -19,6 +19,9 @@ ROUTERS = ["auth", "profils", "mesures", "suivis", "alertes", "notifications_api
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if settings.bootstrap_admin_email:
+        from app.services.bootstrap import creer_admin_initial
+        creer_admin_initial(settings.bootstrap_admin_email)
     sched = None
     if settings.scheduler_enabled:
         from app.jobs.scheduler import start_scheduler

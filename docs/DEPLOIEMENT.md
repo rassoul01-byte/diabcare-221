@@ -109,6 +109,14 @@ Chaque `git push` sur `main` redéploie l'interface automatiquement.
 
 ## Étape 5 — Créer le compte administrateur de Seydina
 
+**Sans terminal (offre gratuite de Render, pas d'onglet Shell)** : Render → `diabcare-api` → **Environment** →
+ajouter `DIABCARE_BOOTSTRAP_ADMIN_EMAIL` = l'adresse de Seydina → **Save** (l'API redémarre et crée le compte,
+avec un mot de passe aléatoire que personne ne connaît). Puis, sur le site : **Connexion → Mot de passe oublié**,
+saisir cette adresse, recopier le code reçu par e-mail et choisir le mot de passe. Un compte existant n'est jamais
+modifié par cette variable ; on peut la retirer une fois le compte créé.
+
+**Avec un terminal :**
+
 Dans Render, ouvrez le service **diabcare-api → Shell**, puis tapez (avec l'adresse e-mail de Seydina) :
 ```bash
 python -m scripts.create_admin seydina@exemple.com

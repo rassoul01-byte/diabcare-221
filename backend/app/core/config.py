@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "DiabCare 221 <no-reply@diabcare221.sn>"
+    # Premier administrateur créé au démarrage s'il n'existe pas (hébergeur sans terminal, ex. Render gratuit).
+    # Le compte reçoit un mot de passe aléatoire inconnu : on le définit avec « Mot de passe oublié ».
+    bootstrap_admin_email: str = ""
 
     @field_validator("database_url")
     @classmethod
