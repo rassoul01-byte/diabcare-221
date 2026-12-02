@@ -195,6 +195,7 @@ pour que les e-mails n'arrivent pas en spam.
 
 | Symptôme | Où regarder / solution |
 |---|---|
+| Les codes n'arrivent pas (Render gratuit) | `DIABCARE_SMTP_PORT` doit valoir `2525` : l'offre gratuite de Render bloque les ports 25, 465 et 587. |
 | Les codes n'arrivent pas | Render → **Logs**, chercher `EMAIL` : « échec » = identifiants Brevo faux ou expéditeur non vérifié. Vérifier les spams. |
 | Page blanche ou « erreur réseau » à la connexion | `API_URL` dans Vercel (adresse Render exacte, sans `/` final), puis **Redeploy** |
 | Première page très lente | l'API se réveille (étape 6 non activée) |

@@ -37,7 +37,7 @@ services:
       - key: DIABCARE_SMTP_HOST
         value: smtp-relay.brevo.com
       - key: DIABCARE_SMTP_PORT
-        value: "587"
+        value: "2525"   # l'offre gratuite de Render bloque les ports SMTP 25, 465 et 587 ; Brevo accepte aussi 2525
       - key: DIABCARE_SMTP_USER
         sync: false
       - key: DIABCARE_SMTP_PASSWORD
